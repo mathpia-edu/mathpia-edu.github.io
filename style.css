@@ -1,6 +1,6 @@
 /* 매쓰피아수학학원 학부모 앱 — 화면 모양 */
-:root{--bg:#F3F5F9;--card:#FFFFFF;--ink:#14213D;--sub:#4A5570;--line:#DDE3EC;--accent:#1A5FD0;--tint:#E8F0FD;--warn:#7A4300;--warnbg:#FFEBCC;--bad:#B42318;--head:#14213D;--headink:#FFFFFF;--font:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0F1524;--card:#1A2236;--ink:#EEF2F8;--sub:#A9B4C8;--line:#33405A;--accent:#7DB0FF;--tint:#22335A;--warn:#FFC978;--warnbg:#4A3410;--bad:#FF8A7A;--head:#0A0F1C;--headink:#EEF2F8}}
+:root{--bg:#EDF7D6;--card:#FFFFFF;--ink:#14213D;--sub:#4A5570;--line:#D3DEC0;--accent:#1A5FD0;--tint:#E8F0FD;--warn:#7A4300;--warnbg:#FFEBCC;--bad:#B42318;--head:#14213D;--headink:#FFFFFF;--font:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121C12;--card:#1A2236;--ink:#EEF2F8;--sub:#A9B4C8;--line:#33405A;--accent:#7DB0FF;--tint:#22335A;--warn:#FFC978;--warnbg:#4A3410;--bad:#FF8A7A;--head:#0A0F1C;--headink:#EEF2F8}}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5}
 *{box-sizing:border-box}
