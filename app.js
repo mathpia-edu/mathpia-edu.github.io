@@ -3,12 +3,13 @@
 'use strict';
 var C = window.APP_CONFIG, API = window.API;
 var ME = null, BOOT = { ready: false, err: '' };
-var S = { students: new Map(), sessions: new Map(), days: new Map(), tuition: new Map(), months: new Set(), members: [], guardians: [], consults: [],
-  settings: { start: '18:00', grace: 0, perMonth: 8, fee: '', account: '', makeupDay: '' } };
-var UI = { screen: 'welcome', date: today(), month: today().slice(0, 7), parentId: '', editId: '', delId: '', padMode: 'in', padCode: '', padMsg: null, padBusy: false, formErr: '', busy: false, consultSent: false, lastLoad: 0 };
+var S = { students: new Map(), sessions: new Map(), days: new Map(), tuition: new Map(), plans: new Map(), months: new Set(), members: [], guardians: [], consults: [],
+  settings: { start: '18:00', grace: 0, fees: {}, account: '', makeupDay: '' } };
+var UI = { screen: 'welcome', date: today(), month: today().slice(0, 7), parentId: '', planId: '', planMonth: today().slice(0, 7), editId: '', delId: '', padMode: 'in', padCode: '', padMsg: null, padBusy: false, formErr: '', busy: false, consultSent: false, lastLoad: 0 };
 var root = document.getElementById('app'), toastEl = document.getElementById('toast'), toastT = 0, padT = 0, renderPending = false;
 var STAT = ['출석', '지각', '사전결석', '당일결석'];
-var ADMIN_TABS = [['today', '오늘 수업'], ['students', '학생 관리'], ['members', '가입 승인'], ['consults', '상담 신청'], ['parent', '학부모 화면'], ['pad', '등원·퇴원 패드'], ['setup', '기본 설정']];
+var DOW = '일월화수목금토';
+var ADMIN_TABS = [['today', '오늘 수업'], ['students', '학생 관리'], ['plan', '수업 스케줄'], ['members', '가입 승인'], ['consults', '상담 신청'], ['parent', '학부모 화면'], ['pad', '등원·퇴원 패드'], ['setup', '기본 설정']];
 
 /* ---------- 도구 ---------- */
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -45,13 +46,14 @@ function loadMonth(ym, force) {
 }
 function loadAll() {
   if (!ME || ME.status !== 'approved' || ME.role === 'pad') return Promise.resolve();
-  var jobs = [API.students(), API.tuition(), API.settings()];
+  var jobs = [API.students(), API.tuition(), API.settings(), API.plans()];
   if (isAdmin()) jobs.push(API.members(), API.guardians(), API.consults());
   return Promise.all(jobs).then(function (r) {
     S.students = new Map(r[0].map(function (s) { return [s.id, s]; }));
     S.tuition = new Map(r[1].map(function (t) { return [t.ym + '_' + t.sid, t]; }));
     for (var k in r[2]) S.settings[k] = r[2][k];
-    if (isAdmin()) { S.members = r[3]; S.guardians = r[4]; S.consults = r[5]; }
+    S.plans = new Map(r[3].map(function (x) { return [x.sid + '_' + x.ym, x.data]; }));
+    if (isAdmin()) { S.members = r[4]; S.guardians = r[5]; S.consults = r[6]; }
     var ms = Array.from(S.months); if (ms.indexOf(UI.month) < 0) ms.push(UI.month); if (ms.indexOf(UI.date.slice(0, 7)) < 0) ms.push(UI.date.slice(0, 7));
     return Promise.all(ms.map(function (m) { return loadMonth(m, true); }));
   }).then(function () { UI.lastLoad = Date.now(); });
@@ -77,18 +79,26 @@ function patchSess(date, sid, patch) {
   S.sessions.set(sessKey(date, sid), n);
   return chain('s' + sessKey(date, sid), function () { return API.saveSession(n); });
 }
-function startOf(st) { return (st && st.start) || S.settings.start || '18:00'; }
-function lateInfo(st, inAt) { var a = mins(inAt), b = mins(startOf(st)); if (a == null || b == null) return 0; var d = a - b; return d > (+S.settings.grace || 0) ? d : 0; }
+// 그 달의 수업 스케줄: 그 달에 저장한 것이 없으면 가장 가까운 이전 달 것을 이어서 씁니다.
+function planFor(sid, ym) {
+  var best = null, bym = '';
+  S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; var m = k.slice(i + 1); if (m <= ym && m > bym) { bym = m; best = v; } });
+  var p = best || {};
+  return { days: p.days || [], start: p.start || S.settings.start || '18:00', count: +p.count || 8, courses: p.courses || [], from: bym };
+}
+function scheduleDates(plan, ym) { var out = [], y = +ym.slice(0, 4), m = +ym.slice(5), n = new Date(y, m, 0).getDate();
+  for (var d = 1; d <= n && out.length < plan.count; d++) if (plan.days.indexOf(new Date(y, m - 1, d).getDay()) >= 0) out.push(ym + '-' + pad2(d)); return out; }
+function daysLabel(plan) { return plan.days.length ? [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return plan.days.indexOf(d) >= 0; }).map(function (d) { return DOW[d]; }).join('·') : '요일 미정'; }
+function feeOf(count) { var f = S.settings.fees || {}; return f[count] || ''; }
+function lateInfo(st, inAt, date) { var a = mins(inAt), b = mins(planFor(st.id, (date || today()).slice(0, 7)).start); if (a == null || b == null) return 0; var d = a - b; return d > (+S.settings.grace || 0) ? d : 0; }
 
 /* ---------- 계산 ---------- */
-function studentList() { var a = Array.from(S.students.values()); a.sort(function (x, y) { return (x.klass || '').localeCompare(y.klass || '', 'ko') || (x.name || '').localeCompare(y.name || '', 'ko'); }); return a; }
+function studentList() { var a = Array.from(S.students.values()); a.sort(function (x, y) { return (x.name || '').localeCompare(y.name || '', 'ko'); }); return a; }
 function monthSessions(sid, ym) { var a = []; S.sessions.forEach(function (v) { if (v.sid === sid && v.date.slice(0, 7) === ym && v.status) a.push(v); }); a.sort(function (x, y) { return x.date < y.date ? -1 : 1; }); return a; }
 function counts(list) { var c = { done: 0, late: 0, pre: 0, makeup: 0 }; list.forEach(function (s) {
   if (s.status === '출석' || s.status === '지각' || s.status === '당일결석') c.done++;
   if (s.status === '지각') c.late++; if (s.status === '사전결석') c.pre++; if (s.makeup && s.status !== '사전결석') c.makeup++; }); return c; }
-function assignCode(s4, p4, custom, selfId) { var used = new Set(); S.students.forEach(function (v, id) { if (id !== selfId && v.code) used.add(v.code); });
-  var ok = function (x) { return /^\d{4}$/.test(x || '') && !used.has(x); };
-  if (ok(s4)) return { code: s4, src: '학생 휴대폰' }; if (ok(p4)) return { code: p4, src: '부모님 휴대폰' }; if (ok(custom)) return { code: custom, src: '지정번호' }; return null; }
+function codeUsed(code, selfId) { var hit = false; S.students.forEach(function (v, id) { if (id !== selfId && v.code === code) hit = true; }); return hit; }
 
 /* ---------- 화면 뼈대 ---------- */
 function route() { var r = (location.hash || '').replace('#', ''); return ADMIN_TABS.some(function (t) { return t[0] === r; }) ? r : 'today'; }
@@ -111,11 +121,11 @@ function render(force) {
     head.push(h('nav', { class: 'tabs', 'aria-label': '화면 선택' }, ADMIN_TABS.map(function (t) {
       var badge = t[0] === 'members' ? S.members.filter(function (m) { return m.status === 'pending'; }).length : t[0] === 'consults' ? S.consults.filter(function (c) { return !c.done; }).length : 0;
       return h('a', { href: '#' + t[0], 'aria-current': t[0] === r ? 'page' : null }, t[1], badge ? h('span', { class: 'badge' }, badge) : null); })));
-    kids = ({ today: viewToday, students: viewStudents, members: viewMembers, consults: viewConsults, parent: viewParent, pad: viewPad, setup: viewSetup })[r]();
+    kids = ({ today: viewToday, students: viewStudents, plan: viewPlan, members: viewMembers, consults: viewConsults, parent: viewParent, pad: viewPad, setup: viewSetup })[r]();
   } else kids = viewParent();
   root.replaceChildren(h('header', { class: 'top' }, h('div', { class: 'top-in' }, head)), h('main', null, kids));
 }
-function signOut() { API.signOut().then(function () { ME = null; UI.screen = 'welcome'; S.students.clear(); S.sessions.clear(); S.days.clear(); S.tuition.clear(); S.months.clear(); S.members = []; S.guardians = []; S.consults = []; render(true); }, fail); }
+function signOut() { API.signOut().then(function () { ME = null; UI.screen = 'welcome'; S.students.clear(); S.sessions.clear(); S.days.clear(); S.tuition.clear(); S.plans.clear(); S.months.clear(); S.members = []; S.guardians = []; S.consults = []; render(true); }, fail); }
 function afterAuth(m) { ME = m; UI.busy = false; UI.formErr = ''; return loadAll().then(function () { render(true); }); }
 
 /* ---------- 로그인 전 ---------- */
@@ -185,28 +195,29 @@ function viewPending() {
 }
 
 /* ---------- 원장님: 오늘 수업 ---------- */
-function emptyStudents() { return h('div', { class: 'card' }, h('h2', null, '등록된 학생이 없습니다'), h('p', null, '먼저 학생을 등록하면 등원·퇴원 코드가 자동으로 정해집니다.'), h('div', null, h('a', { class: 'btn pri', href: '#students' }, '학생 등록하러 가기'))); }
+function emptyStudents() { return h('div', { class: 'card' }, h('h2', null, '등록된 학생이 없습니다'), h('p', null, '먼저 학생을 등록해 주세요. 출결번호는 학생 휴대폰 끝 4자리가 기본입니다.'), h('div', null, h('a', { class: 'btn pri', href: '#students' }, '학생 등록하러 가기'))); }
 function viewToday() {
   var list = studentList(); if (!list.length) return [emptyStudents()];
-  var date = UI.date, day = S.days.get(date) || {};
+  var date = UI.date, day = S.days.get(date) || {}, ymd = date.slice(0, 7), pd = date.split('-'), dow = new Date(+pd[0], +pd[1] - 1, +pd[2]).getDay();
+  list.sort(function (x, y) { var a = planFor(x.id, ymd).days.indexOf(dow) >= 0 ? 0 : 1, b = planFor(y.id, ymd).days.indexOf(dow) >= 0 ? 0 : 1; return a - b; });
   function dayInput(key, label, ph) { var inp = h('input', { type: 'text', value: day[key] || '', placeholder: ph, onchange: function () { var n = Object.assign({ date: date }, S.days.get(date) || {}); n[key] = inp.value.trim(); S.days.set(date, n); chain('d' + date, function () { return API.saveDay(date, n); }); } }); return field(label, inp); }
   var dateInp = h('input', { type: 'date', value: date, onchange: function () { if (!dateInp.value) return; UI.date = dateInp.value; loadMonth(UI.date.slice(0, 7)).then(function () { render(true); }, fail); } });
   var head = h('div', { class: 'card' }, h('h2', null, '오늘 수업 입력 · ' + dayLabel(date)),
     h('div', { class: 'row' }, field('날짜', dateInp), dayInput('unit', '오늘 진도 (반 전체)', '예: 사각형의 성질'), dayInput('testName', '테스트 이름', '예: 주간 테스트'), dayInput('hw', '숙제', '예: 교재 84–87쪽')),
     h('p', { class: 'small' }, '수업 2시간 → 문제풀이 60분 → 테스트 40분+. 패드에서 코드를 누르면 입실·퇴실 시각과 지각 여부가 자동으로 채워집니다. 보강은 수업만 해당합니다.'));
   var rows = list.map(function (st) {
-    var s = getSess(date, st.id) || {};
+    var s = getSess(date, st.id) || {}, pl = planFor(st.id, ymd), sched = pl.days.indexOf(dow) >= 0;
     function setStatus(v) { var p = { status: v };
-      if (v === '출석' || v === '지각') { if (s.lesson == null) p.lesson = true; if (s.solve == null) p.solve = true; if (s.test == null) p.test = true; p.lateMin = v === '지각' ? (lateInfo(st, s.inAt) || s.lateMin || 0) : 0; }
+      if (v === '출석' || v === '지각') { if (s.lesson == null) p.lesson = true; if (s.solve == null) p.solve = true; if (s.test == null) p.test = true; p.lateMin = v === '지각' ? (lateInfo(st, s.inAt, date) || s.lateMin || 0) : 0; }
       else { p.lesson = false; p.solve = false; p.test = false; p.lateMin = 0; }
       patchSess(date, st.id, p); render(true); }
     function timeInp(key, label) { var inp = h('input', { type: 'time', value: s[key] || '', 'aria-label': st.name + ' ' + label, onchange: function () { var p = {}; p[key] = inp.value;
-        if (key === 'inAt' && inp.value) { var lm = lateInfo(st, inp.value); if (!s.status || s.status === '출석' || s.status === '지각') { p.status = lm ? '지각' : '출석'; p.lateMin = lm; if (s.lesson == null) p.lesson = true; if (s.solve == null) p.solve = true; if (s.test == null) p.test = true; } }
+        if (key === 'inAt' && inp.value) { var lm = lateInfo(st, inp.value, date); if (!s.status || s.status === '출석' || s.status === '지각') { p.status = lm ? '지각' : '출석'; p.lateMin = lm; if (s.lesson == null) p.lesson = true; if (s.solve == null) p.solve = true; if (s.test == null) p.test = true; } }
         patchSess(date, st.id, p); render(true); } }); return inp; }
     function chk(key, label) { return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!s[key], onchange: function (e) { var p = {}; p[key] = e.target.checked; patchSess(date, st.id, p); render(true); } }), label); }
     function txt(key, label, type) { var inp = h('input', { type: type || 'text', value: s[key] == null ? '' : s[key], 'aria-label': st.name + ' ' + label, inputmode: type === 'number' ? 'numeric' : null, onchange: function () { var p = {}; p[key] = type === 'number' ? (inp.value === '' ? null : +inp.value) : inp.value.trim(); patchSess(date, st.id, p); } }); return inp; }
     return h('tr', null,
-      h('th', { scope: 'row' }, h('div', null, st.name), h('div', { class: 'small' }, (st.grade || '') + ' ' + (st.klass || '') + ' · ' + startOf(st) + ' 수업'), s.inAt ? h('div', { class: 'small' }, '입실 ' + s.inAt + (s.outAt ? ' · 퇴실 ' + s.outAt : '')) : null, s.status === '지각' && s.lateMin ? h('div', { class: 'late' }, s.lateMin + '분 지각') : null),
+      h('th', { scope: 'row' }, h('div', null, st.name), h('div', { class: 'small' }, (st.school ? st.school + ' · ' : '') + (sched ? pl.start + ' 수업' : '수업 요일 아님')), s.inAt ? h('div', { class: 'small' }, '입실 ' + s.inAt + (s.outAt ? ' · 퇴실 ' + s.outAt : '')) : null, s.status === '지각' && s.lateMin ? h('div', { class: 'late' }, s.lateMin + '분 지각') : null),
       h('td', null, h('div', { class: 'seg' }, STAT.map(function (v) { return h('button', { type: 'button', class: 'btn sm', 'aria-pressed': s.status === v ? 'true' : 'false', onclick: function () { setStatus(v); } }, v); })), h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!s.makeup, onchange: function (e) { patchSess(date, st.id, { makeup: e.target.checked }); render(true); } }), '보강 수업으로 진행')),
       h('td', null, h('div', { class: 'col' }, timeInp('inAt', '입실 시각'), timeInp('outAt', '퇴실 시각'))),
       h('td', null, chk('lesson', '수업'), chk('solve', '문제풀이'), chk('test', '테스트')),
@@ -223,42 +234,77 @@ function viewToday() {
 
 /* ---------- 원장님: 학생 관리 ---------- */
 function viewStudents() {
-  var list = studentList(), ed = UI.editId ? S.students.get(UI.editId) : null, v = ed || {}, cs = (v.courses || []).concat([{}, {}, {}]).slice(0, 3);
-  var name = h('input', { type: 'text', value: v.name || '' }), grade = h('select', null, C.GRADES.map(function (g) { var o = h('option', { value: g }, g); if ((v.grade || '중2') === g) o.selected = true; return o; })),
-    klass = h('input', { type: 'text', value: v.klass || '', placeholder: '예: A반' }), start = h('input', { type: 'time', value: v.start || S.settings.start || '18:00' }),
-    s4 = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.s4 || '', placeholder: '4자리' }), p4 = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.p4 || '', placeholder: '4자리' }),
-    custom = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.custom || '', placeholder: '두 번호가 겹칠 때만' }), target = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: v.target == null ? '' : v.target });
-  var cIn = cs.map(function (c) { return { name: h('input', { type: 'text', value: c.name || '', placeholder: '예: 중3 진도' }), book: h('input', { type: 'text', value: c.book || '', placeholder: '교재명' }), pct: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: c.pct == null ? '' : c.pct }) }; });
+  var list = studentList(), ed = UI.editId ? S.students.get(UI.editId) : null, v = ed || {};
+  var name = h('input', { type: 'text', value: v.name || '' }), school = h('input', { type: 'text', value: v.school || '', placeholder: '예: ○○중학교' }),
+    sp = h('input', { type: 'tel', inputmode: 'numeric', value: v.sPhone ? fmtPhone(v.sPhone) : '', placeholder: '01012345678' }),
+    gp = h('input', { type: 'tel', inputmode: 'numeric', value: v.gPhone ? fmtPhone(v.gPhone) : '', placeholder: '01012345678' }),
+    rel = h('select', null, [['모', '어머니'], ['부', '아버지']].map(function (r) { var o = h('option', { value: r[0] }, r[1]); if ((v.gRel || '모') === r[0]) o.selected = true; return o; })),
+    code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.code || '', placeholder: '비우면 학생 번호 끝 4자리' });
   function submit(e) { e.preventDefault(); if (UI.busy) return;
-    var nm = name.value.trim(); if (!nm) { UI.formErr = '이름을 입력해 주세요.'; render(true); return; }
-    var code = assignCode(s4.value.trim(), p4.value.trim(), custom.value.trim(), UI.editId);
-    if (!code) { UI.formErr = '학생·부모님 휴대폰 끝 4자리가 없거나 다른 학생과 겹칩니다. 지정번호 4자리를 입력해 주세요.'; render(true); return; }
-    var courses = cIn.map(function (c) { return { name: c.name.value.trim(), book: c.book.value.trim(), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; });
-    var data = { name: nm, grade: grade.value, klass: klass.value.trim(), start: start.value || '18:00', s4: s4.value.trim(), p4: p4.value.trim(), custom: custom.value.trim(), code: code.code, codeSrc: code.src, target: target.value === '' ? null : +target.value, courses: courses };
+    var nm = name.value.trim(), spd = API.digits(sp.value), gpd = API.digits(gp.value), c = code.value.trim() || (spd.length >= 4 ? spd.slice(-4) : ''), er = '';
+    if (!nm) er = '이름을 입력해 주세요.';
+    else if (!/^\d{4}$/.test(c)) er = '출결번호 4자리를 입력해 주세요. 학생 휴대폰 번호를 넣으면 끝 4자리가 기본으로 들어갑니다.';
+    else if (codeUsed(c, UI.editId)) er = '출결번호 ' + c + ' 은(는) 다른 학생이 쓰고 있습니다. 출결번호 칸에 다른 4자리를 직접 지정해 주세요.';
+    if (er) { UI.formErr = er; render(true); return; }
+    var data = { name: nm, school: school.value.trim(), sPhone: spd, gPhone: gpd, gRel: rel.value, code: c, codeSrc: spd.slice(-4) === c ? '학생 휴대폰' : '직접 지정' };
     UI.busy = true;
-    API.saveStudent(UI.editId || null, data).then(function (id) { data.id = id; S.students.set(id, data); UI.busy = false; UI.editId = ''; UI.formErr = ''; toast(nm + ' 학생 저장 완료 · 코드 ' + code.code + ' (' + code.src + ')'); render(true); },
+    API.saveStudent(UI.editId || null, data).then(function (id) { data.id = id; S.students.set(id, data); UI.busy = false; UI.editId = ''; UI.formErr = ''; toast(nm + ' 학생 저장 완료 · 출결번호 ' + c); render(true); },
       function (x) { UI.busy = false; UI.formErr = x.message; render(true); }); }
   var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, ed ? (v.name + ' 학생 수정') : '학생 등록'),
     UI.formErr ? h('div', { class: 'note', role: 'alert' }, UI.formErr) : null,
-    h('div', { class: 'row' }, field('이름', name), field('학년', grade), field('반', klass), field('수업 시작 시각', start), field('목표 점수', target)),
-    h('div', { class: 'row' }, field('학생 휴대폰 끝 4자리', s4), field('부모님 휴대폰 끝 4자리', p4), field('지정번호', custom)),
-    h('p', { class: 'small' }, '등원·퇴원 코드는 학생 휴대폰 끝 4자리가 기본입니다. 겹치면 부모님 번호, 그래도 겹치면 지정번호를 씁니다. 휴대폰 번호는 끝 4자리만 저장합니다.'),
-    h('div', { class: 'lab' }, '학습 과정 (최대 3과정)'),
-    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재', c.book), field('진도율 %', c.pct)); }),
+    h('div', { class: 'row' }, field('이름', name), field('학교', school), field('학생 휴대폰 번호', sp)),
+    h('div', { class: 'row' }, field('대표 휴대폰 번호', gp), field('대표 번호 주인', rel), field('출결번호 4자리', code)),
+    h('p', { class: 'small' }, '출결번호는 학생 휴대폰 끝 4자리가 기본입니다. 다른 학생과 겹치면 직접 지정해 주세요. 수업 요일·시간·과정·교재·수업료는 "수업 스케줄" 탭에서 정합니다.'),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, ed ? '수정 내용 저장' : '학생 등록'), ed ? h('button', { type: 'button', class: 'btn', onclick: function () { UI.editId = ''; UI.formErr = ''; render(true); } }, '취소') : null));
   var ym = today().slice(0, 7);
-  var rows = list.map(function (st) { var paid = S.tuition.get(ym + '_' + st.id), c = counts(monthSessions(st.id, ym)), confirm = UI.delId === st.id;
+  var rows = list.map(function (st) { var paid = S.tuition.get(ym + '_' + st.id), c = counts(monthSessions(st.id, ym)), pl = planFor(st.id, ym), confirm = UI.delId === st.id;
     var parents = S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? m.name : ''; }).filter(Boolean).join(', ');
-    return h('tr', null, h('th', { scope: 'row' }, st.name, h('div', { class: 'small' }, (st.grade || '') + ' ' + (st.klass || ''))),
-      h('td', null, h('span', { class: 'chip' }, st.code || '없음'), h('div', { class: 'small' }, st.codeSrc || '')),
-      h('td', null, parents || h('span', { class: 'small' }, '연결된 학부모 없음')),
-      h('td', null, c.done + ' / ' + (S.settings.perMonth || 8) + '회'),
+    return h('tr', null, h('th', { scope: 'row' }, st.name, h('div', { class: 'small' }, st.school || '')),
+      h('td', null, h('span', { class: 'chip' }, st.code || '없음')),
+      h('td', null, h('div', null, st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : ''), h('div', null, st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '')),
+      h('td', null, parents || h('span', { class: 'small' }, '연결된 계정 없음')),
+      h('td', null, h('div', null, daysLabel(pl) + ' ' + pl.start), h('div', { class: 'small' }, c.done + ' / ' + pl.count + '회')),
       h('td', null, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(paid && paid.paid), onchange: function (e) { var d = { sid: st.id, ym: ym, paid: e.target.checked, at: e.target.checked ? today() : '' }; S.tuition.set(ym + '_' + st.id, d); chain('t' + ym + st.id, function () { return API.saveTuition(d); }); render(true); } }), paid && paid.paid ? ('납부 확인 ' + dayLabel(paid.at)) : '미납')),
-      h('td', null, confirm ? h('div', { class: 'seg' }, h('span', { class: 'small' }, '출석·점수 기록도 함께 지워집니다. 삭제할까요?'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; API.deleteStudent(st.id).then(function () { S.students.delete(st.id); render(true); }, fail); } }, '삭제'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; render(true); } }, '취소'))
-        : h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.editId = st.id; UI.formErr = ''; render(true); window.scrollTo(0, 0); } }, '수정'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = st.id; render(true); } }, '삭제'))));
+      h('td', null, confirm ? h('div', { class: 'seg' }, h('span', { class: 'small' }, '출석·점수·스케줄 기록도 함께 지워집니다. 삭제할까요?'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; API.deleteStudent(st.id).then(function () { S.students.delete(st.id); render(true); }, fail); } }, '삭제'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; render(true); } }, '취소'))
+        : h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.editId = st.id; UI.formErr = ''; render(true); window.scrollTo(0, 0); } }, '수정'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.planId = st.id; location.hash = '#plan'; } }, '스케줄'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = st.id; render(true); } }, '삭제'))));
   });
-  var table = list.length ? h('div', { class: 'card' }, h('h2', null, '학생 ' + list.length + '명'), h('div', { class: 'scroll' }, h('table', { style: 'min-width:760px' },
-    h('thead', null, h('tr', null, ['학생', '등원·퇴원 코드', '학부모', '이번 달 수업', (+ym.slice(5)) + '월 수업료', '관리'].map(function (t) { return h('th', { scope: 'col' }, t); }))), h('tbody', null, rows)))) : null;
+  var table = list.length ? h('div', { class: 'card' }, h('h2', null, '학생 ' + list.length + '명'), h('div', { class: 'scroll' }, h('table', { style: 'min-width:860px' },
+    h('thead', null, h('tr', null, ['학생', '출결번호', '연락처', '학부모 계정', '이번 달 수업', (+ym.slice(5)) + '월 수업료', '관리'].map(function (t) { return h('th', { scope: 'col' }, t); }))), h('tbody', null, rows)))) : null;
+  return [form, table];
+}
+
+/* ---------- 원장님: 수업 스케줄 (월 단위) ---------- */
+function viewPlan() {
+  var list = studentList(); if (!list.length) return [emptyStudents()];
+  if (!S.students.has(UI.planId)) UI.planId = list[0].id;
+  var st = S.students.get(UI.planId), ym = UI.planMonth, p = planFor(st.id, ym), own = p.from === ym;
+  var sel = h('select', { onchange: function () { UI.planId = sel.value; render(true); } }, list.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.school ? ' (' + x.school + ')' : '')); if (x.id === st.id) o.selected = true; return o; }));
+  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (mon.value) { UI.planMonth = mon.value; render(true); } } });
+  var dayBoxes = [1, 2, 3, 4, 5, 6, 0].map(function (d) { var b = h('input', { type: 'checkbox', checked: p.days.indexOf(d) >= 0 }); return { d: d, box: b, el: h('label', { class: 'chk' }, b, DOW[d]) }; });
+  var start = h('input', { type: 'time', value: p.start });
+  var count = h('select', null, [4, 8, 12].map(function (n) { var f = feeOf(n), o = h('option', { value: n }, '월 ' + n + '회' + (n === 8 ? ' (기본)' : '') + (f ? ' · ' + f : '')); if (p.count === n) o.selected = true; return o; }));
+  var cs = p.courses.concat([{}, {}, {}]).slice(0, 3);
+  var cIn = cs.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', value: c.name || '', placeholder: '예: 중3 진도' }), b1: h('input', { type: 'text', value: b[0] || '' }), b2: h('input', { type: 'text', value: b[1] || '' }), b3: h('input', { type: 'text', value: b[2] || '' }), pct: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: c.pct == null ? '' : c.pct }) }; });
+  function submit(e) { e.preventDefault();
+    var data = { days: dayBoxes.filter(function (x) { return x.box.checked; }).map(function (x) { return x.d; }), start: start.value || '18:00', count: +count.value || 8,
+      courses: cIn.map(function (c) { return { name: c.name.value.trim(), books: [c.b1.value.trim(), c.b2.value.trim(), c.b3.value.trim()].filter(Boolean), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; }) };
+    S.plans.set(st.id + '_' + ym, data);
+    API.savePlan(st.id, ym, data).then(function () { toast(st.name + ' 학생 ' + (+ym.slice(5)) + '월 스케줄을 저장했습니다.'); }, fail); render(true); }
+  var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, st.name + ' 학생 · ' + (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 수업 스케줄'),
+    h('div', { class: 'row' }, field('학생', sel), field('적용 월', mon)),
+    h('div', { class: 'note' }, own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.'),
+    h('div', { class: 'lab' }, '수업 요일'), h('div', { class: 'seg' }, dayBoxes.map(function (x) { return x.el; })),
+    h('div', { class: 'row' }, field('수업 시작 시각', start), field('월 수업 횟수 · 수업료', count)),
+    h('div', { class: 'lab' }, '수업 과정과 교재 (최대 3과정)'),
+    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('교재 3', c.b3), field('진도율 %', c.pct)); }),
+    h('p', { class: 'small' }, '스케줄은 월 단위입니다. 따로 저장하지 않은 달은 직전 달 스케줄을 그대로 씁니다. 횟수별 수업료 금액은 "기본 설정" 탭에서 정합니다.'),
+    h('div', null, h('button', { type: 'submit', class: 'btn pri' }, (+ym.slice(5)) + '월 스케줄 저장')));
+  var rows = list.map(function (x) { var q = planFor(x.id, ym);
+    return h('tr', null, h('th', { scope: 'row' }, x.name, h('div', { class: 'small' }, x.school || '')), h('td', null, daysLabel(q)), h('td', null, q.start), h('td', null, '월 ' + q.count + '회' + (feeOf(q.count) ? ' · ' + feeOf(q.count) : '')),
+      h('td', null, q.courses.length ? q.courses.map(function (c) { return h('div', null, c.name + ((c.books || []).length ? ' — ' + c.books.join(', ') : '')); }) : h('span', { class: 'small' }, '미정')),
+      h('td', null, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.planId = x.id; render(true); window.scrollTo(0, 0); } }, '수정'))); });
+  var table = h('div', { class: 'card' }, h('h2', null, (+ym.slice(5)) + '월 전체 스케줄'), h('div', { class: 'scroll' }, h('table', { style: 'min-width:760px' },
+    h('thead', null, h('tr', null, ['학생', '요일', '시작', '횟수 · 수업료', '과정 — 교재', '관리'].map(function (t) { return h('th', { scope: 'col' }, t); }))), h('tbody', null, rows))));
   return [form, table];
 }
 
@@ -269,7 +315,7 @@ function viewMembers() {
   var cards = list.map(function (m) {
     var mine = m.id === ME.id, linked = S.guardians.filter(function (g) { return g.member_id === m.id; }).map(function (g) { return g.student_id; });
     var role = h('select', { 'aria-label': m.name + ' 역할' }, [['parent', '학부모'], ['pad', '패드 기기'], ['admin', '원장님(관리자)']].map(function (r) { var o = h('option', { value: r[0] }, r[1]); if (m.role === r[0]) o.selected = true; return o; }));
-    var boxes = studs.map(function (st) { var b = h('input', { type: 'checkbox', checked: linked.indexOf(st.id) >= 0 }); return { id: st.id, box: b, el: h('label', { class: 'chk' }, b, st.name + ' (' + (st.grade || '') + ' ' + (st.klass || '') + ')') }; });
+    var boxes = studs.map(function (st) { var b = h('input', { type: 'checkbox', checked: linked.indexOf(st.id) >= 0 }); return { id: st.id, box: b, el: h('label', { class: 'chk' }, b, st.name + (st.school ? ' (' + st.school + ')' : '')) }; });
     function approve() { var ids = boxes.filter(function (b) { return b.box.checked; }).map(function (b) { return b.id; });
       if (role.value === 'parent' && !ids.length) { toast('연결할 자녀를 한 명 이상 선택해 주세요.'); return; }
       API.approve(m.id, role.value, ids).then(function () { toast(m.name + ' 님을 승인했습니다.'); return refresh(); }, fail); }
@@ -322,7 +368,7 @@ function viewPad() {
     h('div', { class: 'card' }, h('h2', { style: 'font-size:20px' }, '등원 · 퇴원 코드 입력'), h('div', { class: 'modes' }, mode('in', '등원'), mode('out', '퇴원'))),
     h('div', { class: 'dots', 'aria-label': '입력한 자리 수 ' + UI.padCode.length }, [0, 1, 2, 3].map(function (i) { return h('span', { class: i < UI.padCode.length ? 'on' : '' }); })),
     h('div', { class: 'keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', '처음'].map(function (k) { return h('button', { type: 'button', onclick: function () { padPress(k); } }, k); })),
-    h('div', { class: 'msg', role: 'status' }, UI.padBusy ? h('span', { class: 'small' }, '기록하는 중입니다.') : m ? [h('b', { class: m.err ? 'err' : '' }, m.t), h('span', { class: 'small' }, m.s)] : h('span', { class: 'small' }, '휴대폰 끝 4자리를 누르면 자동으로 기록됩니다.')))];
+    h('div', { class: 'msg', role: 'status' }, UI.padBusy ? h('span', { class: 'small' }, '기록하는 중입니다.') : m ? [h('b', { class: m.err ? 'err' : '' }, m.t), h('span', { class: 'small' }, m.s)] : h('span', { class: 'small' }, '출결번호 4자리를 누르면 자동으로 기록됩니다.')))];
 }
 
 /* ---------- 학부모 화면 ---------- */
@@ -330,13 +376,13 @@ function viewParent() {
   var list = studentList(), admin = isAdmin();
   if (!list.length) return [admin ? emptyStudents() : h('div', { class: 'card' }, h('h2', null, '연결된 자녀가 없습니다'), h('p', null, '학원(' + C.PHONE + ')으로 문의해 주세요.'))];
   if (!S.students.has(UI.parentId)) UI.parentId = list[0].id;
-  var st = S.students.get(UI.parentId), ym = UI.month, per = +S.settings.perMonth || 8;
-  var sel = h('select', { onchange: function () { UI.parentId = sel.value; render(true); } }, list.map(function (x) { var o = h('option', { value: x.id }, x.name + ' (' + (x.grade || '') + ' ' + (x.klass || '') + ')'); if (x.id === st.id) o.selected = true; return o; }));
+  var st = S.students.get(UI.parentId), ym = UI.month, plan = planFor(st.id, ym), per = plan.count;
+  var sel = h('select', { onchange: function () { UI.parentId = sel.value; render(true); } }, list.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.school ? ' (' + x.school + ')' : '')); if (x.id === st.id) o.selected = true; return o; }));
   var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.month = mon.value; loadMonth(UI.month).then(function () { render(true); }, fail); } });
   var ss = monthSessions(st.id, ym), c = counts(ss), n = 0, tu = S.tuition.get(ym + '_' + st.id);
-  var head = h('div', { class: 'card' }, h('h2', null, st.name + ' 학생 · ' + (st.grade || '') + ' ' + (st.klass || '')),
+  var head = h('div', { class: 'card' }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + st.school : '')),
     h('div', { class: 'row' }, (admin || list.length > 1) ? field(admin ? '학생 선택 (원장님 미리보기)' : '자녀 선택', sel) : null, field('조회 월', mon)),
-    h('p', { class: 'small' }, startOf(st) + ' 수업 시작 · 수업 2시간 → 문제풀이 60분 → 테스트 40분+ · 등원 코드 ' + (st.code || '없음')));
+    h('p', { class: 'small' }, daysLabel(plan) + ' ' + plan.start + ' 수업 · 수업 2시간 → 문제풀이 60분 → 테스트 40분+ · 출결번호 ' + (st.code || '없음')));
   var tiles = h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('span', { class: 'small' }, '이번 달 수업'), h('b', null, c.done + ' / ' + per + '회')), h('div', { class: 'tile' }, h('span', { class: 'small' }, '지각'), h('b', null, c.late + '회')), h('div', { class: 'tile' }, h('span', { class: 'small' }, '보강 예정'), h('b', null, Math.max(0, c.pre - c.makeup) + '회')),
     h('div', { class: 'tile' }, h('span', { class: 'small' }, (+ym.slice(5)) + '월 수업료'), h('b', { style: 'font-size:17px' }, tu && tu.paid ? '납부 확인' : '납부 전')));
   var items = ss.map(function (s) { var counted = s.status !== '사전결석'; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
@@ -345,26 +391,32 @@ function viewParent() {
     return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, counted ? n + '회차' : '보강 대상'), h('b', null, dayLabel(s.date)), h('span', { class: 'small' }, s.inAt ? (s.inAt + (s.outAt ? '–' + s.outAt : ' 입실')) : ''), h('span', { class: 'chip' + (s.status === '출석' ? '' : s.status === '지각' ? ' warn' : ' mute') }, s.status + (s.makeup ? ' · 보강' : ''))),
       h('div', { class: 'sl' }, s.status === '지각' && s.lateMin ? h('span', { class: 'late' }, s.lateMin + '분 지각') : null, stage('lesson', '수업'), stage('solve', '문제풀이'), stage('test', '테스트')),
       s.reason ? h('div', { class: 'small' }, '사유 · ' + s.reason) : null, day.unit ? h('div', { class: 'small' }, '진도 · ' + day.unit + (day.hw ? ' · 숙제 ' + day.hw : '')) : null, s.memo ? h('div', null, '알림장 · ' + s.memo) : null); });
+  var seen = {}; ss.forEach(function (x) { seen[x.date] = 1; });
+  scheduleDates(plan, ym).forEach(function (d) { if (seen[d] || d < today() || n >= per) return; n++;
+    items.push(h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, n + '회차'), h('b', null, dayLabel(d)), h('span', { class: 'small' }, plan.start + ' 수업'), h('span', { class: 'chip mute' }, '예정')))); });
   var sess = h('div', { class: 'card' }, h('h2', null, (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 수업 회차'), items.length ? h('ol', { class: 'sess' }, items) : h('p', { class: 'small' }, '이 달에 기록된 수업이 없습니다.'),
     h('p', { class: 'small' }, '보강은 수업만 해당(문제풀이·테스트 제외). 시작 전 알림만 인정, 시작 후 결석은 출석 간주.'));
-  var cs = st.courses || [];
-  var learn = h('div', { class: 'card' }, h('h2', null, '학습 과정'), cs.length ? cs.map(function (x) { var p = x.pct == null ? 0 : x.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + (x.book || '미정')), h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 학습 과정이 없습니다.'));
+  var cs = plan.courses;
+  var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var p = x.pct == null ? 0 : x.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
   var tests = ss.filter(function (s) { return s.score != null && s.score !== ''; });
-  var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과' + (st.target != null ? ' · 목표 ' + st.target + '점' : '')), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {}, gap = st.target != null ? st.target - s.score : null;
-    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, d.testName || '테스트'), h('b', { class: 'score' }, s.score + '점')), gap != null ? h('div', { class: 'small' }, gap > 0 ? ('목표까지 ' + gap + '점') : '목표 달성') : null); })) : h('p', { class: 'small' }, '이 달에 입력된 점수가 없습니다.'));
-  var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, '월 ' + per + '회 수업 기준' + (S.settings.fee ? ' · ' + S.settings.fee : '')), S.settings.account ? h('p', null, '입금 계좌 · ' + S.settings.account) : null, S.settings.makeupDay ? h('p', { class: 'small' }, '지정 보강일 · ' + S.settings.makeupDay) : null,
+  var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과'), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {};
+    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, d.testName || '테스트'), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, '이 달에 입력된 점수가 없습니다.'));
+  var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, '월 ' + per + '회 수업 기준' + (feeOf(per) ? ' · ' + feeOf(per) : '')), S.settings.account ? h('p', null, '입금 계좌 · ' + S.settings.account) : null, S.settings.makeupDay ? h('p', { class: 'small' }, '지정 보강일 · ' + S.settings.makeupDay) : null,
     h('p', { class: 'small' }, tu && tu.paid ? ('납부 확인 ' + dayLabel(tu.at)) : '아직 납부 확인 전입니다.'));
   return [head, tiles, sess, learn, test, fee];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
 function viewSetup() {
-  var s = S.settings;
-  var start = h('input', { type: 'time', value: s.start || '18:00' }), grace = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '60', value: s.grace == null ? 0 : s.grace }), per = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '31', value: s.perMonth || 8 }),
-    fee = h('input', { type: 'text', value: s.fee || '', placeholder: '예: 000,000원' }), acc = h('input', { type: 'text', value: s.account || '', placeholder: '은행 · 계좌번호 · 예금주' }), mk = h('input', { type: 'text', value: s.makeupDay || '', placeholder: '예: 매주 토요일 14:00' });
-  return [h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var d = { start: start.value || '18:00', grace: +grace.value || 0, perMonth: +per.value || 8, fee: fee.value.trim(), account: acc.value.trim(), makeupDay: mk.value.trim() }; S.settings = d; API.saveSettings(d).then(function () { toast('기본 설정을 저장했습니다.'); }, fail); render(true); } },
-    h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace), field('월 수업 횟수', per)),
-    h('div', { class: 'row' }, field('월 수업료 (학부모 화면 표시)', fee), field('입금 계좌 안내', acc), field('지정 보강일', mk)),
+  var s = S.settings, f = s.fees || {};
+  var start = h('input', { type: 'time', value: s.start || '18:00' }), grace = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '60', value: s.grace == null ? 0 : s.grace }),
+    f4 = h('input', { type: 'text', value: f[4] || '', placeholder: '예: 000,000원' }), f8 = h('input', { type: 'text', value: f[8] || '', placeholder: '예: 000,000원' }), f12 = h('input', { type: 'text', value: f[12] || '', placeholder: '예: 000,000원' }),
+    acc = h('input', { type: 'text', value: s.account || '', placeholder: '은행 · 계좌번호 · 예금주' }), mk = h('input', { type: 'text', value: s.makeupDay || '', placeholder: '예: 매주 토요일 14:00' });
+  return [h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var d = { start: start.value || '18:00', grace: +grace.value || 0, fees: { 4: f4.value.trim(), 8: f8.value.trim(), 12: f12.value.trim() }, account: acc.value.trim(), makeupDay: mk.value.trim() }; S.settings = d; API.saveSettings(d).then(function () { toast('기본 설정을 저장했습니다.'); }, fail); render(true); } },
+    h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace)),
+    h('div', { class: 'lab' }, '월 수업료 (학부모 화면과 수업 스케줄에 표시)'),
+    h('div', { class: 'row' }, field('월 4회', f4), field('월 8회 (기본)', f8), field('월 12회', f12)),
+    h('div', { class: 'row' }, field('입금 계좌 안내', acc), field('지정 보강일', mk)),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '설정 저장'))),
    h('div', { class: 'card' }, h('h2', null, '이 버전에 아직 없는 것'), h('p', null, '시험지 스캔 자동 채점, 내신 예상 성취도·등급, 학부모 알림(알림톡·푸시), 시험지 월 백업, PrismAi 연동은 다음 단계입니다.'))];
 }
