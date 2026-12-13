@@ -336,5 +336,35 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .pop-back{position:fixed;inset:0;z-index:30;background:rgba(15,20,10,.55);display:flex;align-items:flex-end;justify-content:center;padding:14px}
 .pop-back .pop{width:100%;max-width:420px;margin:0;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 32px rgba(0,0,0,.28)}
 .pop-back .pop p{margin:0;word-break:keep-all}
+/* 출결 패드 전용 계정: 세로·가로 모두 화면을 가득 채웁니다 */
+.app.padmode{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.app.padmode .top{flex:none;position:static;padding:6px 14px 0}
+.app.padmode .top-in{max-width:none;padding-bottom:6px;gap:0}
+.app.padmode .brand{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px}
+.app.padmode .brand h1{height:34px;justify-content:flex-start;flex:none}
+.app.padmode .logo{height:30px;margin:0;object-position:left center}
+.app.padmode .who{height:34px;flex:none}
+.app.padmode .who-n{display:none}
+.app.padmode main{flex:1 1 auto;min-height:0;max-width:none;width:100%;box-sizing:border-box;padding:clamp(10px,2.2vmin,28px);gap:0}
+.app.padmode .padv{max-width:none;flex:1 1 auto;min-height:0;gap:clamp(8px,1.8vmin,22px)}
+.app.padmode .padtitle{font-size:clamp(19px,3.6vmin,40px);margin:0}
+.app.padmode .dots{gap:clamp(16px,3.5vmin,40px);padding:clamp(4px,1vmin,12px) 0}
+.app.padmode .dots span{width:clamp(22px,4vmin,44px);height:clamp(22px,4vmin,44px);border-width:3px}
+.app.padmode .keys{flex:1 1 auto;min-height:0;grid-template-rows:repeat(4,minmax(0,1fr));gap:clamp(8px,1.6vmin,20px)}
+.app.padmode .keys button{min-height:0;font-size:clamp(24px,5.5vmin,64px);border-radius:clamp(14px,2.4vmin,28px)}
+.app.padmode .msg{flex:none;min-height:clamp(74px,12vmin,150px);padding:clamp(10px,2vmin,24px) clamp(14px,2.6vmin,30px)}
+.app.padmode .msg b,.app.padmode .msg.who b{font-size:clamp(18px,3.6vmin,40px)}
+.app.padmode .msg .small{font-size:clamp(13px,2.1vmin,22px)}
+.app.padmode .modes{flex:none;gap:clamp(8px,1.6vmin,20px)}
+.app.padmode .modes .btn{min-height:clamp(64px,11vmin,140px)!important;font-size:clamp(20px,4.4vmin,48px)!important;border-radius:clamp(14px,2.4vmin,28px)}
+@media (orientation:landscape) and (min-width:640px){
+  .app.padmode .padv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"title keys" "dots keys" "msg keys" "modes keys";column-gap:clamp(14px,3vmin,36px)}
+  .app.padmode .padtitle{grid-area:title;text-align:center}
+  .app.padmode .dots{grid-area:dots}
+  .app.padmode .keys{grid-area:keys}
+  .app.padmode .msg{grid-area:msg;align-self:stretch}
+  .app.padmode .modes{grid-area:modes}
+  .app.padmode .modes .btn{min-height:clamp(72px,20vmin,170px)!important}
+}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

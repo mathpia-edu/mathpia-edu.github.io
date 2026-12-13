@@ -261,7 +261,7 @@ function render(force) {
   var lvClass = '';
   if (BOOT.ready && ME && ME.status === 'approved' && (ME.role === 'parent' || (ME.role === 'admin' && route() === 'parent')) && S.students.size) {
     var pst = S.students.has(UI.parentId) ? UI.parentId : (isAdmin() || studentList().length === 1) ? studentList()[0].id : '', plv = pst ? levelOf(pst, UI.month) : ''; if (plv) lvClass = ' lv-' + plv; }
-  root.className = (isStaff() ? 'app has-nav' : 'app') + lvClass;
+  root.className = (isStaff() ? 'app has-nav' : 'app') + lvClass + (BOOT.ready && !BOOT.err && ME && ME.status === 'approved' && ME.role === 'pad' ? ' padmode' : '');
   var rootKids = [h('header', { class: 'top' + (isGuest ? ' guest' : '') }, h('div', { class: 'top-in' }, head)), h('main', null, kids)], pv = paperViewer(); if (pv) rootKids.push(pv);
   root.replaceChildren.apply(root, rootKids);
 }
