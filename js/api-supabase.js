@@ -162,6 +162,9 @@
     async inquiryDelete(id) { must(await sb.from('inquiries').delete().eq('id', id)); },
 
     // 패드
+    // 등원·하원 알림: 서버가 방금 기록된 출결을 확인하고 문구를 직접 만들어 보냅니다.
+    async attendPush(code, mode) { const r = await sb.functions.invoke('send-push', { body: { kind: 'attend', code: code, mode: mode } }); if (r.error) throw new Error(r.error.message || '알림을 보내지 못했습니다.'); return r.data || {}; },
+    async setAttendPush(on) { must(await sb.rpc('set_attend_push', { p_on: !!on })); },
     async padWho(code) { return must(await sb.rpc('pad_who', { p_code: code })); },
     async padCheck(code, mode) { return must(await sb.rpc('pad_check', { p_code: code, p_mode: mode })); }
   };
