@@ -366,5 +366,7 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
   .app.padmode .modes{grid-area:modes}
   .app.padmode .modes .btn{min-height:clamp(72px,20vmin,170px)!important}
 }
+.appstat{margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center}
+.parentapp{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

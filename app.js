@@ -61,7 +61,9 @@ function loadAll() {
   if (!ME || ME.status !== 'approved' || ME.role === 'pad') return Promise.resolve();
   /* 공지·문의 표가 아직 서버에 없어도(업데이트 SQL 실행 전) 나머지 화면은 열리도록, 실패하면 빈 목록으로 둡니다. */
   var jobs = [API.students(ME.role), API.tuition(), API.settings(), API.plans(), API.notices().catch(function () { return []; }), API.inquiries().catch(function () { return []; }), API.reports().catch(function () { return []; }), API.papers().catch(function () { return []; })];
-  if (isAdmin()) jobs.push(API.members(), API.guardians(), API.consults());
+  if (isAdmin()) jobs.push(API.members(), API.guardians(), API.consults(), API.pushCounts ? API.pushCounts().catch(function () { return {}; }) : {});
+  /* 접속 기록: 설치한 앱으로 열었는지와 마지막 접속 시각을 남깁니다. (원장님 화면의 학부모 목록에 표시) */
+  if (API.touch && !UI.touched) { UI.touched = true; API.touch(isInstalled()).catch(function () {}); }
   return Promise.all(jobs).then(function (r) {
     S.students = new Map(r[0].map(function (s) { return [s.id, s]; }));
     S.tuition = new Map(r[1].map(function (t) { return [t.ym + '_' + t.sid, t]; }));
@@ -69,7 +71,7 @@ function loadAll() {
     S.plans = new Map(r[3].map(function (x) { return [x.sid + '_' + x.ym, x.data]; }));
     S.notices = r[4] || []; S.inquiries = r[5] || [];
     S.reports = new Map((r[6] || []).map(function (x) { return [x.sid + '_' + x.ym, x.body]; })); S.papers = r[7] || [];
-    if (isAdmin()) { S.members = r[8]; S.guardians = r[9]; S.consults = r[10]; }
+    if (isAdmin()) { S.members = r[8]; S.guardians = r[9]; S.consults = r[10]; S.pushN = r[11] || {}; }
     var ms = Array.from(S.months); [UI.month, ymAdd(UI.month, 1), ymAdd(UI.month, -1), UI.date.slice(0, 7)].forEach(function (m) { if (ms.indexOf(m) < 0) ms.push(m); });
     return Promise.all(ms.map(function (m) { return loadMonth(m, true); }));
   }).then(function () { UI.lastLoad = Date.now(); });
@@ -599,7 +601,8 @@ function viewStudent() {
   if (!sec) return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')),
       LEVEL_NAME[levelOf(st.id, cym)] ? h('div', null, h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, cym)])) : null,
       h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), '이번 회차 ' + c.done + ' / ' + pl.count + '회' + (c.pending ? ' (확정 전 ' + c.pending + '회)' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
-      h('div', { class: 'meta' }, [st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '', '학부모 계정 ' + (parents || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); }))),
+      h('div', { class: 'meta' }, [st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '', '학부모 계정 ' + (parents || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
+      isAdmin() ? S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? h('div', { class: 'parentapp' }, h('span', { class: 'small' }, m.name), memberApp(m)) : null; }) : null),
     payNote(st, true),
     h('div', { class: 'hub two' },
       hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, showOff: true }); }),
@@ -904,6 +907,16 @@ function planParts(st) {
   return { month: pick, cal: calCard, form: form };
 }
 
+/* 학부모가 앱을 설치했는지, 알림을 켰는지 (원장님만 봅니다) */
+function memberApp(m) {
+  var n = (S.pushN || {})[m.id] || 0, out = [];
+  out.push(h('span', { class: 'chip' + (m.installed ? '' : ' mute') }, m.installed ? '앱 설치함' : '설치 기록 없음'));
+  out.push(h('span', { class: 'chip' + (n ? '' : ' mute') }, n ? '알림 켬' + (n > 1 ? ' · 기기 ' + n + '대' : '') : '알림 안 켬'));
+  if (n && m.attend_push === false) out.push(h('span', { class: 'chip warn' }, '등원 · 하원 알림 받지 않음'));
+  out.push(h('span', { class: 'small' }, m.last_seen ? '마지막 접속 ' + dayLabel(kstDate(m.last_seen)) : '접속 기록 없음'));
+  return h('div', { class: 'sl appstat' }, out);
+}
+function kstDate(iso) { var d = new Date(new Date(iso).getTime() + 9 * 3600000); return d.toISOString().slice(0, 10); }
 /* ---------- 원장님: 가입 승인 ---------- */
 function viewMembers() {
   var order = { pending: 0, approved: 1, rejected: 2 }, list = S.members.slice().sort(function (a, b) { return order[a.status] - order[b.status]; }), studs = studentList();
@@ -916,7 +929,7 @@ function viewMembers() {
       if (role.value === 'parent' && !ids.length) { toast('연결할 자녀를 한 명 이상 선택해 주세요.'); return; }
       API.approve(m.id, role.value, ids).then(function () { toast(m.name + ' 님을 승인했습니다.'); return refresh(); }, fail); }
     if (m.status !== 'pending' && UI.memOpen !== m.id) return h('div', { class: 'card stu' }, h('div', { class: 'between' },
-      h('div', null, h('b', { class: 'stu-n' }, m.name || '(이름 없음)'), h('div', { class: 'small' }, (m.status === 'approved' ? ({ parent: '학부모', teacher: '선생님', pad: '패드 기기', admin: '원장님' })[m.role] || '' : '거절됨') + ' · ' + fmtPhone(m.phone) + (mine ? ' · 내 계정' : ''))),
+      h('div', null, h('b', { class: 'stu-n' }, m.name || '(이름 없음)'), h('div', { class: 'small' }, (m.status === 'approved' ? ({ parent: '학부모', teacher: '선생님', pad: '패드 기기', admin: '원장님' })[m.role] || '' : '거절됨') + ' · ' + fmtPhone(m.phone) + (mine ? ' · 내 계정' : '')), m.status === 'approved' && m.role === 'parent' ? memberApp(m) : null),
       mine ? null : h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.memOpen = m.id; render(true); } }, '변경')));
     return h('div', { class: 'card' },
       h('div', { class: 'sl' }, h('h2', null, m.name || '(이름 없음)'), h('span', { class: 'chip' + (m.status === 'pending' ? ' warn' : m.status === 'rejected' ? ' off' : '') }, m.status === 'pending' ? '승인 대기' : m.status === 'approved' ? '승인됨' : '거절됨'), mine ? h('span', { class: 'small' }, '내 계정') : null),
