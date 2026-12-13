@@ -1,3 +1,4 @@
+:root{color-scheme:light only}
 /* 매쓰피아수학학원 학부모 앱 — 화면 모양
    방향: 흰 바탕에 버건디 한 가지 색. 글자와 선은 또렷하게, 색 종류는 적게.
    과정(초등·중등·고등)은 작은 표시와 카드 윗줄에만 차분한 색으로 구분합니다.
@@ -15,7 +16,7 @@
 .lv-elem{--lv:#B4532A;--lvbg:#F7E2D6}
 .lv-mid{--lv:#1F6F68;--lvbg:#D9ECE9}
 .lv-high{--lv:#2F3F7F;--lvbg:#DFE3F3}
-@media (prefers-color-scheme:dark){
+@media not all{
   :root{color-scheme:dark;--bg:#11150E;--card:#1A2015;--ink:#EEF3E8;--sub:#B4BFA8;--line:#343D2B;
     --accent:#7DBB4A;--accent-ink:#10200A;--text-accent:#A8D97A;--tint:#22301A;
     --warn:#FFC978;--warnbg:#4A3410;--bad:#FF8A7A;--badbg:#4A1F1A;--test:#EEF3E8;--testbg:#2C3326}
@@ -175,7 +176,7 @@ button.cal-cell:hover{border-color:var(--line)}
 .btn.ghost{box-shadow:none}
 .tabs a[aria-current="page"]{box-shadow:0 2px 0 #234A0E,0 4px 8px rgba(53,107,23,.25)}
 input[type=text],input[type=tel],input[type=password],input[type=number],input[type=time],input[type=date],input[type=month],select,textarea{box-shadow:0 1px 2px rgba(60,20,30,.07) inset}
-@media (prefers-color-scheme:dark){
+@media not all{
   .card,.tile,.msg,.card.hero{box-shadow:0 2px 6px rgba(0,0,0,.4)}
   .btn,.keys button{box-shadow:0 2px 0 #000,0 4px 8px rgba(0,0,0,.35)}
   .btn.pri,.btn[aria-pressed="true"]{background:var(--accent);box-shadow:0 2px 0 #7A2A40,0 4px 8px rgba(0,0,0,.35)}
@@ -232,7 +233,7 @@ textarea{min-height:96px;resize:vertical}
 .brand h1{line-height:0}
 .logo{display:block;height:40px;width:auto;max-width:100%}
 @media (min-width:960px){.app.has-nav .logo{height:auto;width:100%;max-width:204px}}
-@media (prefers-color-scheme:dark){.logo{background:#fff;border-radius:8px;padding:4px 8px;box-sizing:content-box}}
+@media not all{.logo{background:#fff;border-radius:8px;padding:4px 8px;box-sizing:content-box}}
 
 /* ---------- 머리띠: 로고 줄 + 이름·버튼 줄, 모든 화면에서 같은 높이와 배치 ---------- */
 .top{padding-top:18px}
@@ -262,7 +263,7 @@ textarea{min-height:96px;resize:vertical}
 .hubbtn:active{box-shadow:0 0 0 #A9C77E,0 1px 3px rgba(60,80,20,.16)}
 .hb-t{color:#1F3D0C}
 .hb-s{color:#3F5230}
-@media (prefers-color-scheme:dark){.hubbtn{background:#22301A;border-color:#3F5A2A;box-shadow:0 3px 0 #16200F}.hb-t{color:#D7EFB8}.hb-s{color:#B5C9A0}}
+@media not all{.hubbtn{background:#22301A;border-color:#3F5A2A;box-shadow:0 3px 0 #16200F}.hb-t{color:#D7EFB8}.hb-s{color:#B5C9A0}}
 
 /* 모든 버튼: 밝은 연두 바탕. 주요 버튼과 선택된 버튼은 짙은 녹색으로 구분합니다. */
 .btn,.keys button{background:linear-gradient(180deg,#F1F9E2,#E3F2C8);border-color:#BFD99A;color:#1F3D0C;box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 2px 0 #A9C77E,0 4px 8px rgba(60,80,20,.12)}
@@ -272,7 +273,7 @@ textarea{min-height:96px;resize:vertical}
 .btn.pri,.btn[aria-pressed="true"],.btn.sm.pri{background:linear-gradient(180deg,#4E8F26,#356B17);border-color:#356B17;color:#FFFFFF;box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 2px 0 #234A0E,0 5px 10px rgba(53,107,23,.30)}
 .btn:disabled{background:#EEF1E8;border-color:#D5DBCB;color:#7A8470;box-shadow:none}
 .btn.pick .small{color:#3F5230}
-@media (prefers-color-scheme:dark){
+@media not all{
   .btn,.keys button,.btn.ghost{background:#22301A;border-color:#3F5A2A;color:#D7EFB8;box-shadow:0 2px 0 #16200F}
   .btn.pri,.btn[aria-pressed="true"],.btn.sm.pri{background:#7DBB4A;border-color:#7DBB4A;color:#10200A;box-shadow:0 2px 0 #3F6A1E}
   .btn:disabled{background:#1C2118;border-color:#2C3327;color:#7A8470}
