@@ -81,7 +81,7 @@ function boot() {
   document.addEventListener('visibilitychange', function () { if (!document.hidden && ME && Date.now() - UI.lastLoad > 60000) refresh(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
   API.init().then(function () { return API.me(); }).then(function (m) { ME = m; return loadAll(); })
-    .then(function () { BOOT.ready = true; render(true); }, function (e) { BOOT.ready = true; BOOT.err = (e && e.message) || '서버에 연결하지 못했습니다.'; render(true); });
+    .then(function () { BOOT.ready = true; render(true); setTimeout(installPopup, 600); }, function (e) { BOOT.ready = true; BOOT.err = (e && e.message) || '서버에 연결하지 못했습니다.'; render(true); });
 }
 
 /* ---------- 저장 ---------- */
@@ -270,14 +270,35 @@ function afterAuth(m) { ME = m; UI.busy = false; UI.formErr = ''; return loadAll
 
 /* ---------- 앱 설치(홈 화면에 추가) ---------- */
 var INSTALL = { evt: null, help: false };
-window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (BOOT.ready) render(true); });
-window.addEventListener('appinstalled', function () { INSTALL.evt = null; INSTALL.done = true; if (BOOT.ready) render(true); });
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (BOOT.ready) { render(true); installPopup(); } });
+window.addEventListener('appinstalled', function () { INSTALL.evt = null; INSTALL.done = true; installClose(); if (BOOT.ready) render(true); });
 function isInstalled() { try { return INSTALL.done || window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
+function installSteps() {
+  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  /* 카카오톡·네이버 앱 안에서 열린 화면은 설치가 안 되므로 기본 브라우저로 다시 열도록 안내 */
+  if (/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(ua)) return ios
+    ? ['지금은 다른 앱 안에서 열린 화면이라 설치할 수 없습니다.', '화면의 메뉴에서 "Safari로 열기"를 누릅니다.', '사파리에서 공유 버튼 → "홈 화면에 추가"를 누릅니다.']
+    : ['지금은 다른 앱 안에서 열린 화면이라 설치할 수 없습니다.', '오른쪽 위 점 세 개(⋮) → "다른 브라우저로 열기"를 누릅니다.', '크롬이나 삼성 인터넷에서 다시 열면 설치 버튼이 나옵니다.'];
+  if (ios) return ['아이폰은 사파리(Safari)에서 설치합니다.', '화면 아래 공유 버튼(네모에 위쪽 화살표)을 누릅니다.', '목록을 내려 "홈 화면에 추가"를 누르고 "추가"를 누릅니다.'];
+  if (/SamsungBrowser/i.test(ua)) return ['화면 아래 오른쪽 메뉴(줄 세 개 ≡)를 누릅니다.', '"현재 페이지 추가"를 누릅니다.', '"홈 화면"을 고르고 "추가"를 누릅니다.'];
+  return ['오른쪽 위 점 세 개(⋮) 메뉴를 누릅니다.', '"홈 화면에 추가" 또는 "앱 설치"를 누릅니다.', '"설치"를 누릅니다.'];
+}
+/* 처음 열면 설치 안내 창이 저절로 뜹니다. (브라우저 규칙상 설치 자체는 사람이 한 번 눌러야 시작됩니다) */
+function installSeen() { try { return localStorage.getItem('mp-install-seen') === '1'; } catch (e) { return !!INSTALL.seen; } }
+function installClose() { INSTALL.seen = true; try { localStorage.setItem('mp-install-seen', '1'); } catch (e) {} var el = document.getElementById('install-pop'); if (el) el.remove(); }
+function installPopup() {
+  var old = document.getElementById('install-pop'); if (old) old.remove();
+  if (ME || isInstalled() || installSeen() || INSTALL.seen) return;
+  var body = INSTALL.evt ? h('p', null, '아래 버튼을 누르면 홈 화면에 매쓰피아 아이콘이 생깁니다.')
+    : h('ol', { class: 'steps' }, installSteps().map(function (t) { return h('li', null, t); }));
+  document.body.appendChild(h('div', { id: 'install-pop', class: 'pop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': '앱 설치 안내' },
+    h('div', { class: 'pop card install' }, h('h2', null, '매쓰피아 앱 설치'), h('p', { class: 'small' }, '홈 화면에 추가하면 아이콘으로 바로 열 수 있습니다.'), body,
+      INSTALL.evt ? h('button', { type: 'button', class: 'btn pri big', onclick: function () { var ev = INSTALL.evt; INSTALL.evt = null; installClose(); if (ev) ev.prompt(); } }, '지금 설치') : null,
+      h('button', { type: 'button', class: 'btn big', onclick: installClose }, INSTALL.evt ? '나중에' : '확인'))));
+}
 function installCard() {
   if (isInstalled()) return null;
-  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-  var steps = ios ? ['사파리(Safari)로 이 주소를 엽니다.', '화면 아래 공유 버튼(네모에 위쪽 화살표)을 누릅니다.', '"홈 화면에 추가"를 누릅니다.']
-    : ['크롬(Chrome)으로 이 주소를 엽니다.', '오른쪽 위 점 세 개(⋮) 메뉴를 누릅니다.', '"홈 화면에 추가" 또는 "앱 설치"를 누릅니다.'];
+  var steps = installSteps();
   return h('div', { class: 'card install' }, h('h2', null, '앱 설치'),
     h('button', { type: 'button', class: 'btn pri big', onclick: function () {
       if (INSTALL.evt) { var ev = INSTALL.evt; INSTALL.evt = null; ev.prompt(); if (ev.userChoice) ev.userChoice.then(function () { render(true); }, function () {}); return; }
