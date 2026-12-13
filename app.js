@@ -271,6 +271,13 @@ function afterAuth(m) { ME = m; UI.busy = false; UI.formErr = ''; return loadAll
 /* ---------- 앱 설치(홈 화면에 추가) ---------- */
 var INSTALL = { evt: null, help: false };
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (BOOT.ready) { render(true); installPopup(); } });
+/* 설치 전 첫 화면에서는 화면 어디를 처음 눌러도 휴대폰의 설치 창이 바로 뜹니다. ("나중에"를 누른 경우만 제외) */
+document.addEventListener('click', function (e) {
+  if (!INSTALL.evt || ME || isInstalled() || INSTALL.seen || installSeen()) return;
+  if (e.target && e.target.closest && e.target.closest('[data-later]')) return;
+  var ev = INSTALL.evt; INSTALL.evt = null; installClose();
+  try { ev.prompt(); if (ev.userChoice) ev.userChoice.then(function () { render(true); }, function () {}); } catch (er) {}
+}, true);
 window.addEventListener('appinstalled', function () { INSTALL.evt = null; INSTALL.done = true; installClose(); if (BOOT.ready) render(true); });
 function isInstalled() { try { return INSTALL.done || window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
 function installSteps() {
@@ -289,12 +296,12 @@ function installClose() { INSTALL.seen = true; try { localStorage.setItem('mp-in
 function installPopup() {
   var old = document.getElementById('install-pop'); if (old) old.remove();
   if (ME || isInstalled() || installSeen() || INSTALL.seen) return;
-  var body = INSTALL.evt ? h('p', null, '아래 버튼을 누르면 홈 화면에 매쓰피아 아이콘이 생깁니다.')
+  var body = INSTALL.evt ? h('p', null, '화면을 누르면 설치 창이 뜹니다. "설치"를 누르면 홈 화면에 매쓰피아 아이콘이 생깁니다.')
     : h('ol', { class: 'steps' }, installSteps().map(function (t) { return h('li', null, t); }));
   document.body.appendChild(h('div', { id: 'install-pop', class: 'pop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': '앱 설치 안내' },
     h('div', { class: 'pop card install' }, h('h2', null, '매쓰피아 앱 설치'), h('p', { class: 'small' }, '홈 화면에 추가하면 아이콘으로 바로 열 수 있습니다.'), body,
       INSTALL.evt ? h('button', { type: 'button', class: 'btn pri big', onclick: function () { var ev = INSTALL.evt; INSTALL.evt = null; installClose(); if (ev) ev.prompt(); } }, '지금 설치') : null,
-      h('button', { type: 'button', class: 'btn big', onclick: installClose }, INSTALL.evt ? '나중에' : '확인'))));
+      h('button', { type: 'button', class: 'btn big', 'data-later': '1', onclick: installClose }, INSTALL.evt ? '나중에' : '확인'))));
 }
 function installCard() {
   if (isInstalled()) return null;
