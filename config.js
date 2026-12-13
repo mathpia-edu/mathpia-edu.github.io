@@ -23,7 +23,7 @@ window.APP_CONFIG = {
   GRADES: ['초6', '중1', '중2', '중3', '고1', '고2', '고3'],
 
   // 앱 알림(푸시)용 공개 키. 공개해도 되는 값입니다. 짝이 되는 비밀 키는 Supabase 에만 넣습니다.
-  VAPID_PUBLIC_KEY: 'BCPjhdWRVYc7RwqdkIYnzKJcYAKhpZjwUJebYZyBWNCPdgn6i-Cm5bQnRdFubjfkDEdvw-ITeej9qeqmwtYS2QE',
+  VAPID_PUBLIC_KEY: 'BJQNr86j_fcZirAluuZJCKv2g3zquPrgowiHZbZ6_tjQKrahN7EDCJgUD7NyeYTKw2Zq44IQCPePHRl0HxYE3ng',
 
   // 가입 동의문 (내용을 바꾸면 TERMS_VERSION 도 바꿔 주세요)
   TERMS_VERSION: '2026-12-v2',
