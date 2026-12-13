@@ -26,9 +26,9 @@
   // 서버 표 모양 ↔ 앱에서 쓰는 모양
   const stIn = (r) => ({ id: r.id, name: r.name, school: r.school || '', sPhone: r.student_phone || '', gPhone: r.guardian_phone || '', gRel: r.guardian_rel || '모', klass: r.klass || '', teacher: r.teacher_id || '', code: r.code || '', codeSrc: r.code_src || '' });
   const stOut = (d) => ({ name: d.name, school: d.school || null, student_phone: d.sPhone || null, guardian_phone: d.gPhone || null, guardian_rel: d.gRel || null, klass: d.klass || null, teacher_id: d.teacher || null, code: d.code, code_src: d.codeSrc || null });
-  const seIn = (r) => ({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: r.lesson, solve: r.solve, test: r.test, makeup: !!r.makeup, score: r.score, reason: r.reason || '', memo: r.memo || '', makeupDate: r.makeup_date || '', kind: r.kind || '', confirmed: !!r.confirmed, confirmedAt: r.confirmed_at || '' });
+  const seIn = (r) => ({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: r.lesson, solve: r.solve, test: r.test, makeup: !!r.makeup, score: r.score, reason: r.reason || '', memo: r.memo || '', makeupDate: r.makeup_date || '', kind: r.kind || '', note: r.note || {}, confirmed: !!r.confirmed, confirmedAt: r.confirmed_at || '' });
   const nb = (v) => (v === undefined ? null : v);
-  const seOut = (s) => ({ student_id: s.sid, date: s.date, status: s.status || null, in_at: s.inAt || null, out_at: s.outAt || null, late_min: s.lateMin || 0, lesson: nb(s.lesson), solve: nb(s.solve), test: nb(s.test), makeup: !!s.makeup, score: (s.score === '' || s.score == null) ? null : s.score, reason: s.reason || null, memo: s.memo || null, makeup_date: s.makeupDate || null, kind: s.kind || null, confirmed: !!s.confirmed, confirmed_at: s.confirmed ? (s.confirmedAt || new Date().toISOString()) : null, updated_at: new Date().toISOString() });
+  const seOut = (s) => ({ student_id: s.sid, date: s.date, status: s.status || null, in_at: s.inAt || null, out_at: s.outAt || null, late_min: s.lateMin || 0, lesson: nb(s.lesson), solve: nb(s.solve), test: nb(s.test), makeup: !!s.makeup, score: (s.score === '' || s.score == null) ? null : s.score, reason: s.reason || null, memo: s.memo || null, makeup_date: s.makeupDate || null, kind: s.kind || null, note: s.note || {}, confirmed: !!s.confirmed, confirmed_at: s.confirmed ? (s.confirmedAt || new Date().toISOString()) : null, updated_at: new Date().toISOString() });
 
   window.API = {
     digits,
@@ -70,7 +70,7 @@
         sb.from('sessions').select('*').gte('date', from).lt('date', to),
         sb.from('days').select('*').gte('date', from).lt('date', to)
       ]);
-      return { sessions: must(ss).map(seIn), days: must(ds).map((r) => ({ date: r.date, unit: r.unit || '', testName: r.test_name || '', hw: r.hw || '' })) };
+      return { sessions: must(ss).map(seIn), days: must(ds).map((r) => ({ date: r.date, unit: r.unit || '', testName: r.test_name || '', testRange: r.test_range || '', hw: r.hw || '' })) };
     },
     async tuition() { return must(await sb.from('tuition').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, paid: !!r.paid, at: r.paid_at || '' })); },
     async plans() { return must(await sb.from('plans').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, data: r.data || {} })); },
@@ -84,7 +84,7 @@
     },
     async deleteStudent(id) { must(await sb.from('students').delete().eq('id', id)); },
     async saveSession(s) { const row = seOut(s); if (row.confirmed) { const u = await sb.auth.getUser(); row.confirmed_by = (u.data && u.data.user && u.data.user.id) || null; } else row.confirmed_by = null; must(await sb.from('sessions').upsert(row)); },
-    async saveDay(date, d) { must(await sb.from('days').upsert({ date, unit: d.unit || null, test_name: d.testName || null, hw: d.hw || null })); },
+    async saveDay(date, d) { must(await sb.from('days').upsert({ date, unit: d.unit || null, test_name: d.testName || null, test_range: d.testRange || null, hw: d.hw || null })); },
     async saveTuition(t) { must(await sb.from('tuition').upsert({ student_id: t.sid, ym: t.ym, paid: !!t.paid, paid_at: t.at || null })); },
     async saveSettings(d) { must(await sb.from('settings').upsert({ id: 1, data: d })); },
 
@@ -106,6 +106,49 @@
     async consults() { return must(await sb.from('consults').select('*').order('created_at', { ascending: false }).limit(200)); },
     async consultUpdate(id, patch) { must(await sb.from('consults').update(patch).eq('id', id)); },
     async consultDelete(id) { must(await sb.from('consults').delete().eq('id', id)); },
+    // 원장님·선생님만 보는 메모
+    async privMonth(ym) { const from = ym + '-01', y = +ym.slice(0, 4), m = +ym.slice(5), to = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
+      return must(await sb.from('session_private').select('*').gte('date', from).lt('date', to)).map((r) => ({ sid: r.student_id, date: r.date, memo: r.memo || '' })); },
+    async savePriv(sid, date, memo) { must(await sb.from('session_private').upsert({ student_id: sid, date, memo: memo || null, updated_at: new Date().toISOString() })); },
+    // 앱 알림(푸시)
+    pushSupported() { return !!(C.VAPID_PUBLIC_KEY && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); },
+    async pushState() { if (!this.pushSupported()) return 'unsupported'; if (Notification.permission === 'denied') return 'denied';
+      const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); return sub ? 'on' : 'off'; },
+    async pushSubscribe() {
+      if (!this.pushSupported()) throw new Error('이 기기에서는 앱 알림을 쓸 수 없습니다. 아이폰은 사파리에서 "홈 화면에 추가"한 앱에서만 됩니다.');
+      const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('알림이 허용되지 않았습니다. 휴대폰 설정에서 이 앱의 알림을 켜 주세요.');
+      const raw = atob(C.VAPID_PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((C.VAPID_PUBLIC_KEY.length + 3) % 4)), key = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i);
+      const reg = await navigator.serviceWorker.ready;
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+      const j = sub.toJSON();
+      must(await sb.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200) }));
+    },
+    async pushUnsubscribe() { const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription(); if (!sub) return;
+      await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); },
+    async sendPush(p) { const r = await sb.functions.invoke('send-push', { body: p });
+      if (r.error) { let msg = r.error.message || '알림을 보내지 못했습니다.'; try { const j = await r.error.context.json(); if (j && j.error) msg = j.error; } catch (e) {} throw new Error(/not found|404|Failed to send/i.test(msg) ? '알림 보내는 기능(send-push)이 서버에 아직 없습니다. 서버설정 폴더의 "앱알림-설정안내.txt"를 따라 올려 주세요.' : msg); }
+      if (r.data && r.data.error) throw new Error(r.data.error); return r.data || {}; },
+    // 원장님·선생님 의견 교류
+    async commentsMonth(ym) { const from = ym + '-01', y = +ym.slice(0, 4), m = +ym.slice(5), to = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
+      return must(await sb.from('staff_comments').select('*').gte('date', from).lt('date', to).order('created_at')).map((r) => ({ id: r.id, sid: r.student_id, date: r.date, authorId: r.author_id, name: r.author_name || '', role: r.author_role || '', body: r.body, createdAt: r.created_at })); },
+    async addComment(sid, date, body, name, role) { const r = must(await sb.from('staff_comments').insert({ student_id: sid, date, body, author_name: name, author_role: role }).select('*').single());
+      return { id: r.id, sid: r.student_id, date: r.date, authorId: r.author_id, name: r.author_name || '', role: r.author_role || '', body: r.body, createdAt: r.created_at }; },
+    async deleteComment(id) { must(await sb.from('staff_comments').delete().eq('id', id)); },
+    // 월말 종합 의견
+    async reports() { return must(await sb.from('reports').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, body: r.body || '' })); },
+    async saveReport(sid, ym, body) { must(await sb.from('reports').upsert({ student_id: sid, ym, body: body || null, updated_at: new Date().toISOString() })); },
+    // 시험지 스캔: 파일은 공개하지 않는 보관함에 두고, 볼 때마다 5분짜리 주소를 받아서 엽니다.
+    async papers() { return must(await sb.from('papers').select('*').order('created_at', { ascending: false }).limit(1000)).map((r) => ({ id: r.id, sid: r.student_id, date: r.date, path: r.path, name: r.name || '', size: r.size || 0, createdAt: r.created_at })); },
+    async uploadPaper(sid, date, file) {
+      const ext = (String(file.name || '').match(/\.([A-Za-z0-9]{1,5})$/) || [, 'jpg'])[1].toLowerCase();
+      const path = sid + '/' + date + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+      must(await sb.storage.from('papers').upload(path, file, { contentType: file.type || undefined, upsert: false }));
+      must(await sb.from('papers').insert({ student_id: sid, date, path, name: file.name || path, size: file.size || 0 }));
+    },
+    async paperUrl(path) { return must(await sb.storage.from('papers').createSignedUrl(path, 300)).signedUrl; },
+    async paperBlob(path) { return must(await sb.storage.from('papers').download(path)); },
+    async deletePaper(p) { must(await sb.storage.from('papers').remove([p.path])); must(await sb.from('papers').delete().eq('id', p.id)); },
     // 학원 공지
     async notices() { return must(await sb.from('notices').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)); },
     async saveNotice(n) { const row = { title: n.title, body: n.body || '', pinned: !!n.pinned, updated_at: new Date().toISOString() };
