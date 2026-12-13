@@ -626,8 +626,14 @@ function pushCard() { /* 학부모 화면 맨 위: 아직 알림을 켜지 않�
   if (v === 'on' || !v) return null;
   if (v === 'unsupported') return (/iPhone|iPad/.test(navigator.userAgent) && C.VAPID_PUBLIC_KEY) ? h('p', { class: 'small' }, '수업료 안내와 공지를 알림으로 받으려면, 사파리의 공유 버튼에서 "홈 화면에 추가"로 앱을 설치한 뒤 그 앱에서 열어 주세요.') : null;
   if (v === 'denied') return h('p', { class: 'small' }, '이 앱의 알림이 꺼져 있습니다. 수업료 안내와 공지를 받으려면 휴대폰 설정에서 알림을 켜 주세요.');
-  return h('div', { class: 'card pushcard' }, h('div', { class: 'between' }, h('div', null, h('b', null, '앱 알림 받기'), h('div', { class: 'small' }, '수업료 결제 안내와 학원 공지를 알림으로 받습니다.')),
+  return h('div', { class: 'card pushcard' }, h('div', { class: 'between' }, h('div', null, h('b', null, '앱 알림 받기'), h('div', { class: 'small' }, '등원 · 하원, 수업료 결제 안내, 학원 공지를 알림으로 받습니다.')),
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.busy) return; UI.busy = true; API.pushSubscribe().then(function () { UI.busy = false; UI.pushState = 'on'; toast('앱 알림을 켰습니다.'); render(true); }, function (e) { UI.busy = false; UI.pushChecked = false; fail(e); render(true); }); } }, '알림 켜기')));
+}
+function attendToggle() { /* 학부모 화면: 등원·하원 알림을 받을지 고릅니다. 알림을 켠 기기에서만 보입니다. */
+  if (!ME || ME.role !== 'parent' || UI.pushState !== 'on' || S.settings.attendPush === false) return null;
+  var on = ME.attend_push !== false, box = h('input', { type: 'checkbox', checked: on, onchange: function () { var v = box.checked; ME.attend_push = v;
+    API.setAttendPush(v).then(function () { toast(v ? '등원 · 하원 알림을 받습니다.' : '등원 · 하원 알림을 받지 않습니다.'); }, function (e) { ME.attend_push = !v; fail(e); render(true); }); } });
+  return h('div', { class: 'card pushcard attendopt' }, h('label', { class: 'chk' }, box, h('span', null, h('b', null, '등원 · 하원 알림 받기'), h('span', { class: 'small', style: 'display:block' }, '자녀가 출결 패드에 번호를 누르면 알림이 옵니다. 끄면 오지 않습니다.'))));
 }
 function pushResult(r, what) { toast(what + ' · 학부모 ' + (r.parents || 0) + '명 · 기기 ' + (r.devices || 0) + '대 중 ' + (r.sent || 0) + '대 전송' + (r.devices ? '' : ' (아직 알림을 켠 학부모가 없습니다)')); }
 function sendDuePush(list) { if (UI.busy || !list.length) return; UI.busy = true; var i = 0, tot = { parents: 0, devices: 0, sent: 0 };
@@ -955,6 +961,8 @@ function padRecord(mode) {
     else if (r.already) UI.padMsg = { t: r.name + ' 학생 · 이미 등원 기록이 있습니다', s: '등원 ' + r.time + ' 으로 기록되어 있습니다.' };
     else UI.padMsg = { t: r.name + ' 학생 · 등원 ' + r.time, s: r.late ? (r.late + '분 지각으로 기록했습니다.') : '출석으로 기록했습니다.' };
     if (isAdmin()) loadMonth(today().slice(0, 7), true).catch(function () {});
+    /* 등원·하원이 실제로 기록됐을 때만 학부모에게 앱 알림을 보냅니다. (설정에서 끌 수 있고, 학부모도 끌 수 있습니다) */
+    if (r && r.ok && !r.already && S.settings.attendPush !== false && API.attendPush) API.attendPush(code, r.mode === 'out' ? 'out' : 'in').catch(function () {});
   }, function (e) { UI.padMsg = { err: true, t: '기록하지 못했습니다', s: (e && e.message) || '' }; })
   .then(function () { UI.padBusy = false; UI.padCode = ''; UI.padWho = null; render(true); padT = setTimeout(padReset, 5000); });
 }
@@ -977,7 +985,7 @@ function viewParent() {
   if (!list.length) return [admin ? emptyStudents() : h('div', { class: 'card' }, h('h2', null, '연결된 자녀가 없습니다'), h('p', null, '학원(' + C.PHONE + ')으로 문의해 주세요.'))];
   /* 자녀가 두 명 이상이면 먼저 자녀를 고르는 화면을 보여 줍니다. 한 명이면 바로 들어갑니다. */
   if (!admin && list.length > 1 && !S.students.has(UI.parentId)) {
-    return [pushCard(), parentNotices(), h('div', { class: 'narrow' }, h('div', { class: 'card' }, h('h2', null, '어느 자녀를 보시겠어요?'), h('p', { class: 'small' }, '자녀를 누르면 수업 내용이 열립니다.'),
+    return [pushCard(), attendToggle(), parentNotices(), h('div', { class: 'narrow' }, h('div', { class: 'card' }, h('h2', null, '어느 자녀를 보시겠어요?'), h('p', { class: 'small' }, '자녀를 누르면 수업 내용이 열립니다.'),
       list.map(function (x) { var lv = levelOf(x.id, UI.month); return h('button', { type: 'button', class: 'btn big pick', onclick: function () { UI.parentId = x.id; render(true); window.scrollTo(0, 0); } }, h('span', null, x.name + ' 학생', payDue(x.id) ? h('span', { class: 'chip warn', style: 'margin-left:8px' }, '결제 안내') : null), h('span', { class: 'small' }, [sch(x), LEVEL_NAME[lv] || ''].filter(Boolean).join(' · '))); })))];
   }
   if (!S.students.has(UI.parentId)) UI.parentId = list[0].id;
@@ -1026,7 +1034,7 @@ function viewParent() {
   var myPapers = papersOf(st.id).filter(function (p) { return admin || paperAge(p) < PAPER_DAYS; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var paperNote = myPapers.length ? h('div', { class: 'card' }, h('h2', null, '채점한 시험지'), h('p', { class: 'small' }, '올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다. 그 뒤에는 점수만 남습니다.'),
     h('ul', { class: 'sess' }, myPapers.map(function (p) { var left = Math.max(0, Math.ceil(PAPER_DAYS - paperAge(p))); return h('li', null, h('div', { class: 'between' }, h('div', null, h('b', null, dayLabel(p.date)), h('div', { class: 'small' }, left ? left + '일 남음' : '기간 지남')), h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '시험지 보기'))); }))) : null;
-  return [admin ? null : pushCard(), admin ? null : parentNotices(), kidsBar, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, parentInquiry(st)];
+  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, parentInquiry(st)];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
@@ -1037,9 +1045,9 @@ function viewSetup() {
     acc = h('input', { type: 'text', value: s.account || '', placeholder: '예: 000-00000-00000' }), accName = h('input', { type: 'text', value: s.accountName || '', placeholder: '예: ○○은행 매쓰피아수학학원' }), kpay = h('input', { type: 'text', value: s.kakaoPay || '', placeholder: 'https://qr.kakaopay.com/...' }),
     mdow = h('select', null, [h('option', { value: '' }, '정하지 않음')].concat([1, 2, 3, 4, 5, 6, 0].map(function (d) { var o = h('option', { value: d }, '매주 ' + DOW[d] + '요일'); if (s.makeupDow !== '' && s.makeupDow != null && +s.makeupDow === d) o.selected = true; return o; }))),
     mtime = h('input', { type: 'time', value: s.makeupTime || '' }),
-    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: !!s.showInquiry });
+    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: !!s.showInquiry }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
   function saveSettings(patch, msg) { var d = Object.assign({}, S.settings, patch); S.settings = d; API.saveSettings(d).then(function () { toast(msg); }, fail); render(true); }
-  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, fees: { 4: f4.value.trim(), 8: f8.value.trim(), 12: f12.value.trim() }, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked }, '기본 설정을 저장했습니다.'); } },
+  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, fees: { 4: f4.value.trim(), 8: f8.value.trim(), 12: f12.value.trim() }, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
     h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace)),
     h('div', { class: 'lab' }, '월 수업료 (학부모 화면과 수업 스케줄에 표시)'),
     h('div', { class: 'row' }, field('월 4회', f4), field('월 8회 (기본)', f8), field('월 12회', f12)),
@@ -1047,6 +1055,9 @@ function viewSetup() {
     field('카카오페이 송금 링크 (선택 · 넣으면 학부모 화면에 버튼이 생깁니다)', kpay),
     h('p', { class: 'small' }, '"입금 은행 · 예금주"는 은행 이름을 맨 앞에 적어 주세요(예: 하나은행 매쓰피아수학학원). 토스 송금 버튼이 이 은행 이름과 계좌번호로 만들어집니다.'),
     h('p', { class: 'small' }, '지정 보강 요일을 정해 두면, 수업 달력에서 날짜를 눌렀을 때 "지정 보강일로" 버튼 한 번으로 보강일이 정해집니다.'),
+    h('div', { class: 'lab' }, '등원 · 하원 앱 알림'),
+    h('div', { class: 'seg' }, h('label', { class: 'chk' }, attPush, '출결 패드에서 등원 · 하원하면 학부모에게 앱 알림 보내기')),
+    h('p', { class: 'small' }, '체크를 끄면 아무에게도 가지 않습니다. 켜 두어도 학부모가 자기 화면에서 받지 않기로 고를 수 있습니다.'),
     h('div', { class: 'lab' }, '학부모 화면에 보여 줄 수업 단계'),
     h('div', { class: 'seg' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '수업 2시간 (항상 표시)'), h('label', { class: 'chk' }, shSolve, '문제풀이 60분'), h('label', { class: 'chk' }, shTest, '테스트 40분+')),
     h('p', { class: 'small' }, '체크한 단계만 학부모 화면에 참여 여부와 시간이 표시됩니다.'),
