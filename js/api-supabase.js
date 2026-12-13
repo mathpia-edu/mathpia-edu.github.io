@@ -24,11 +24,11 @@
   const uid = () => session && session.user && session.user.id;
 
   // 서버 표 모양 ↔ 앱에서 쓰는 모양
-  const stIn = (r) => ({ id: r.id, name: r.name, school: r.school || '', sPhone: r.student_phone || '', gPhone: r.guardian_phone || '', gRel: r.guardian_rel || '모', klass: r.klass || '', code: r.code || '', codeSrc: r.code_src || '' });
-  const stOut = (d) => ({ name: d.name, school: d.school || null, student_phone: d.sPhone || null, guardian_phone: d.gPhone || null, guardian_rel: d.gRel || null, klass: d.klass || null, code: d.code, code_src: d.codeSrc || null });
-  const seIn = (r) => ({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: r.lesson, solve: r.solve, test: r.test, makeup: !!r.makeup, score: r.score, reason: r.reason || '', memo: r.memo || '' });
+  const stIn = (r) => ({ id: r.id, name: r.name, school: r.school || '', sPhone: r.student_phone || '', gPhone: r.guardian_phone || '', gRel: r.guardian_rel || '모', klass: r.klass || '', teacher: r.teacher_id || '', code: r.code || '', codeSrc: r.code_src || '' });
+  const stOut = (d) => ({ name: d.name, school: d.school || null, student_phone: d.sPhone || null, guardian_phone: d.gPhone || null, guardian_rel: d.gRel || null, klass: d.klass || null, teacher_id: d.teacher || null, code: d.code, code_src: d.codeSrc || null });
+  const seIn = (r) => ({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: r.lesson, solve: r.solve, test: r.test, makeup: !!r.makeup, score: r.score, reason: r.reason || '', memo: r.memo || '', makeupDate: r.makeup_date || '', kind: r.kind || '', confirmed: !!r.confirmed, confirmedAt: r.confirmed_at || '' });
   const nb = (v) => (v === undefined ? null : v);
-  const seOut = (s) => ({ student_id: s.sid, date: s.date, status: s.status || null, in_at: s.inAt || null, out_at: s.outAt || null, late_min: s.lateMin || 0, lesson: nb(s.lesson), solve: nb(s.solve), test: nb(s.test), makeup: !!s.makeup, score: (s.score === '' || s.score == null) ? null : s.score, reason: s.reason || null, memo: s.memo || null, updated_at: new Date().toISOString() });
+  const seOut = (s) => ({ student_id: s.sid, date: s.date, status: s.status || null, in_at: s.inAt || null, out_at: s.outAt || null, late_min: s.lateMin || 0, lesson: nb(s.lesson), solve: nb(s.solve), test: nb(s.test), makeup: !!s.makeup, score: (s.score === '' || s.score == null) ? null : s.score, reason: s.reason || null, memo: s.memo || null, makeup_date: s.makeupDate || null, kind: s.kind || null, confirmed: !!s.confirmed, confirmed_at: s.confirmed ? (s.confirmedAt || new Date().toISOString()) : null, updated_at: new Date().toISOString() });
 
   window.API = {
     digits,
@@ -59,7 +59,10 @@
     async signOut() { await sb.auth.signOut(); session = null; },
 
     // 읽기
-    async students() { return must(await sb.from('students').select('*').order('name')).map(stIn); },
+    async students(role) {
+      // 선생님은 연락처를 뺀 담당 학생 목록만 받습니다.
+      if (role === 'teacher') return (must(await sb.rpc('teacher_students')) || []).map(stIn);
+      return must(await sb.from('students').select('*').order('name')).map(stIn); },
     async monthData(ym) {
       const from = ym + '-01', y = +ym.slice(0, 4), m = +ym.slice(5);
       const to = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
@@ -80,7 +83,7 @@
       return must(await sb.from('students').insert(stOut(d)).select('id').single()).id;
     },
     async deleteStudent(id) { must(await sb.from('students').delete().eq('id', id)); },
-    async saveSession(s) { must(await sb.from('sessions').upsert(seOut(s))); },
+    async saveSession(s) { const row = seOut(s); if (row.confirmed) { const u = await sb.auth.getUser(); row.confirmed_by = (u.data && u.data.user && u.data.user.id) || null; } else row.confirmed_by = null; must(await sb.from('sessions').upsert(row)); },
     async saveDay(date, d) { must(await sb.from('days').upsert({ date, unit: d.unit || null, test_name: d.testName || null, hw: d.hw || null })); },
     async saveTuition(t) { must(await sb.from('tuition').upsert({ student_id: t.sid, ym: t.ym, paid: !!t.paid, paid_at: t.at || null })); },
     async saveSettings(d) { must(await sb.from('settings').upsert({ id: 1, data: d })); },
@@ -103,8 +106,20 @@
     async consults() { return must(await sb.from('consults').select('*').order('created_at', { ascending: false }).limit(200)); },
     async consultUpdate(id, patch) { must(await sb.from('consults').update(patch).eq('id', id)); },
     async consultDelete(id) { must(await sb.from('consults').delete().eq('id', id)); },
+    // 학원 공지
+    async notices() { return must(await sb.from('notices').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(100)); },
+    async saveNotice(n) { const row = { title: n.title, body: n.body || '', pinned: !!n.pinned, updated_at: new Date().toISOString() };
+      if (n.id) { must(await sb.from('notices').update(row).eq('id', n.id)); return n.id; }
+      return must(await sb.from('notices').insert(row).select('id').single()).id; },
+    async deleteNotice(id) { must(await sb.from('notices').delete().eq('id', id)); },
+    // 1:1 문의
+    async inquiries() { return must(await sb.from('inquiries').select('*').order('created_at', { ascending: false }).limit(200)); },
+    async inquirySubmit(d) { must(await sb.from('inquiries').insert({ student_id: d.student_id || null, body: d.body })); },
+    async inquiryReply(id, reply) { must(await sb.from('inquiries').update({ reply: reply, replied_at: new Date().toISOString() }).eq('id', id)); },
+    async inquiryDelete(id) { must(await sb.from('inquiries').delete().eq('id', id)); },
 
     // 패드
+    async padWho(code) { return must(await sb.rpc('pad_who', { p_code: code })); },
     async padCheck(code, mode) { return must(await sb.rpc('pad_check', { p_code: code, p_mode: mode })); }
   };
 })();
