@@ -165,6 +165,9 @@
     // 등원·하원 알림: 서버가 방금 기록된 출결을 확인하고 문구를 직접 만들어 보냅니다.
     async attendPush(code, mode) { const r = await sb.functions.invoke('send-push', { body: { kind: 'attend', code: code, mode: mode } }); if (r.error) throw new Error(r.error.message || '알림을 보내지 못했습니다.'); return r.data || {}; },
     async setAttendPush(on) { must(await sb.rpc('set_attend_push', { p_on: !!on })); },
+    // 접속 기록(설치 여부·마지막 접속)과, 원장님 화면용 학부모별 알림 기기 수
+    async touch(installed) { must(await sb.rpc('touch_me', { p_installed: !!installed })); },
+    async pushCounts() { const rows = must(await sb.from('push_subs').select('member_id')); const n = {}; rows.forEach((r) => { n[r.member_id] = (n[r.member_id] || 0) + 1; }); return n; },
     async padWho(code) { return must(await sb.rpc('pad_who', { p_code: code })); },
     async padCheck(code, mode) { return must(await sb.rpc('pad_check', { p_code: code, p_mode: mode })); }
   };
