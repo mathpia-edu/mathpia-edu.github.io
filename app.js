@@ -268,6 +268,24 @@ function render(force) {
 function signOut() { API.signOut().then(function () { ME = null; UI.screen = 'welcome'; UI.parentId = ''; UI.payPage = ''; S.students.clear(); S.sessions.clear(); S.days.clear(); S.tuition.clear(); S.plans.clear(); S.months.clear(); S.members = []; S.guardians = []; S.consults = []; S.notices = []; S.inquiries = []; S.priv.clear(); S.comments = []; S.reports.clear(); S.papers = []; render(true); }, fail); }
 function afterAuth(m) { ME = m; UI.busy = false; UI.formErr = ''; return loadAll().then(function () { render(true); }); }
 
+/* ---------- 앱 설치(홈 화면에 추가) ---------- */
+var INSTALL = { evt: null, help: false };
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (BOOT.ready) render(true); });
+window.addEventListener('appinstalled', function () { INSTALL.evt = null; INSTALL.done = true; if (BOOT.ready) render(true); });
+function isInstalled() { try { return INSTALL.done || window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } }
+function installCard() {
+  if (isInstalled()) return null;
+  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  var steps = ios ? ['사파리(Safari)로 이 주소를 엽니다.', '화면 아래 공유 버튼(네모에 위쪽 화살표)을 누릅니다.', '"홈 화면에 추가"를 누릅니다.']
+    : ['크롬(Chrome)으로 이 주소를 엽니다.', '오른쪽 위 점 세 개(⋮) 메뉴를 누릅니다.', '"홈 화면에 추가" 또는 "앱 설치"를 누릅니다.'];
+  return h('div', { class: 'card install' }, h('h2', null, '앱 설치'),
+    h('button', { type: 'button', class: 'btn pri big', onclick: function () {
+      if (INSTALL.evt) { var ev = INSTALL.evt; INSTALL.evt = null; ev.prompt(); if (ev.userChoice) ev.userChoice.then(function () { render(true); }, function () {}); return; }
+      INSTALL.help = !INSTALL.help; render(true); } }, '홈 화면에 추가 (앱 설치)'),
+    INSTALL.help ? h('ol', { class: 'steps' }, steps.map(function (t) { return h('li', null, t); }))
+      : h('p', { class: 'small' }, '설치하면 홈 화면 아이콘으로 바로 열 수 있습니다.'));
+}
+
 /* ---------- 로그인 전 ---------- */
 function viewGuest() {
   /* 선생님 가입은 첫 화면에 버튼이 없습니다. 주소 끝에 #staff 를 붙여 들어온 사람에게만 보입니다. */
@@ -276,7 +294,7 @@ function viewGuest() {
   if (UI.screen === 'signup') return viewSignup();
   if (UI.screen === 'consult') return viewConsultForm();
   function go(s) { return function () { UI.screen = s; UI.formErr = ''; UI.consultSent = false; render(true); }; }
-  return [h('div', { class: 'narrow' },
+  return [h('div', { class: 'narrow' }, installCard(),
     h('div', { class: 'card hero' }, h('h2', null, C.APP_NAME + ' 학부모 앱'), h('p', null, C.TAGLINE),
       h('p', { class: 'small' }, '자녀의 출석, 수업 참여, 테스트 결과, 학습 진도, 수업료를 확인할 수 있습니다.')),
     h('div', { class: 'card' }, h('h2', null, '재원생 학부모님'),

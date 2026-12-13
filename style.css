@@ -330,5 +330,7 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 
 .between>.btn{white-space:nowrap;flex:none}
 
+.card.install .steps{margin:10px 0 0;padding-left:22px;font-size:14.5px;line-height:1.7;color:var(--ink)}
+.card.install .steps li{word-break:keep-all}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
