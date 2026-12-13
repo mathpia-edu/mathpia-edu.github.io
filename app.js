@@ -132,7 +132,7 @@ function planFor(sid, ym) {
   var p = bp.data, cl = classOf(S.students.get(sid)), def = S.settings.start || '18:00', dl = normDays(cl || p);
   dl.forEach(function (x) { if (!x.time) x.time = p.start || def; });
   var billing = p.billing === 'month' ? 'month' : 'cycle', sd = billing === 'month' ? 1 : Math.min(+p.startDay || 1, dim(ym));
-  return { billing: billing, dayList: dl, days: dl.map(function (x) { return x.d; }), start: dl.length ? dl[0].time : (p.start || def), cycleStart: ym + '-' + pad2(sd), count: +p.count || 8, courses: p.courses || [], from: bym, cls: cl };
+  return { billing: billing, dayList: dl, days: dl.map(function (x) { return x.d; }), start: dl.length ? dl[0].time : (p.start || def), cycleStart: ym + '-' + pad2(sd), count: +p.count || 8, feeId: p.feeId || '', courses: p.courses || [], from: bym, cls: cl };
 }
 function timeOn(plan, dow) { for (var i = 0; i < plan.dayList.length; i++) if (plan.dayList[i].d === dow) return plan.dayList[i].time; return plan.start; }
 function onDay(plan, ds) { var dow = dowOf(ds); return plan.dayList.some(function (x) { return x.d === dow && (!x.from || ds >= x.from); }); }
@@ -174,6 +174,11 @@ function payButtons(amount) { var t = tossUrl(amount), k = kakaoPayUrl(), acc = 
       h('button', { type: 'button', class: 'btn', disabled: true }, '온라인 결제 (준비 중)')),
     h('span', { class: 'small' }, '해당 앱이 설치된 휴대폰에서 열립니다. 보낸 뒤 원장님이 확인하면 "납부 확인"으로 바뀝니다.')); }
 function feeOf(count) { var f = S.settings.fees || {}; return f[count] || ''; }
+/* 과정별 수업료 표(설정에서 미리 입력) → 학생마다 하나를 골라 지정합니다. 지정이 없으면 예전 방식(횟수별 금액)을 씁니다. */
+function feeList() { return (S.settings.feeList || []).filter(function (x) { return x && x.name; }); }
+function feeItem(pl) { var id = pl && pl.feeId; if (!id) return null; return feeList().filter(function (x) { return x.id === id; })[0] || null; }
+function planFee(pl) { var it = feeItem(pl); return it ? (it.amount || '') : feeOf(pl ? pl.count : 8); }
+function wonText(v) { v = String(v || '').trim(); if (/^\d[\d,]*$/.test(v)) { var n = +v.replace(/,/g, ''); return n ? n.toLocaleString('ko-KR') + '원' : ''; } return v; }
 function lateInfo(st, inAt, date) { date = date || today(); var a = mins(inAt), b = mins(timeOn(planFor(st.id, cycleYmOf(st.id, date)), dowOf(date))); if (a == null || b == null) return 0; var d = a - b; return d > (+S.settings.grace || 0) ? d : 0; }
 
 /* ---------- 계산 ---------- */
@@ -194,7 +199,7 @@ function payDue(sid) {
   var cym = cycleYmOf(sid, today()), pl = planFor(sid, cym), done = counts(monthSessions(sid, cym)).done, due = null;
   if (done >= pl.count) { var nym = ymAdd(cym, 1); if (!isPaid(sid, nym)) due = { ym: nym, started: false, count: pl.count }; }
   else if (!isPaid(sid, cym)) { var pym = ymAdd(cym, -1), pp = planFor(sid, pym); if (counts(monthSessions(sid, pym)).done >= pp.count) due = { ym: cym, started: done > 0, count: pp.count }; }
-  if (due) { due.next = nextClass(sid); due.fee = feeOf(planFor(sid, due.ym).count); }
+  if (due) { due.next = nextClass(sid); due.fee = planFee(planFor(sid, due.ym)); }
   return due;
 }
 function payText(d) { return d.count + '회차 수업을 모두 마쳤습니다. ' + (d.started ? '다음 회차 수업이 이미 시작되었습니다. 수업료를 결제해 주세요.' : '다음 수업일' + (d.next ? '(' + dayLabel(d.next.date) + ' ' + d.next.time + ')' : '') + ' 전에 결제해 주세요.'); }
@@ -204,7 +209,7 @@ function payNote(st, forAdmin) { var d = payDue(st.id); if (!d) return null;
   return h('div', { class: 'paydue', role: 'status' }, h('b', null, (forAdmin ? st.name + ' · ' : '') + '수업료 결제 안내'), h('span', null, payText(d)), d.fee ? h('span', null, '수업료 ' + d.fee) : null,
     !forAdmin ? h('div', null, h('button', { type: 'button', class: 'btn pri', onclick: function () { openPay(st); } }, '결제하기')) : null); }
 /* 결제 안내 페이지: 금액, 입금계좌, 송금 버튼을 한 화면에 모았습니다. */
-function viewPay(st) { var d = payDue(st.id), ym = d ? d.ym : cycleYmOf(st.id, today()), fee = d ? d.fee : feeOf(planFor(st.id, ym).count);
+function viewPay(st) { var d = payDue(st.id), ym = d ? d.ym : cycleYmOf(st.id, today()), fee = d ? d.fee : planFee(planFor(st.id, ym));
   function close() { UI.payPage = ''; render(true); window.scrollTo(0, 0); }
   return [backBar(st.name, close, '수업료 결제 안내'),
     h('div', { class: 'card' }, h('h2', null, st.name + ' 학생 · ' + (+ym.slice(5)) + '월 회차 수업료'),
@@ -424,7 +429,7 @@ function viewHome() {
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학부모에게 알릴 글 쓰기', 0, function () { go('notices', { noticeEdit: '' }); }),
     hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (S.settings.showInquiry ? ' · 새 문의 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
-    hubBtn('설정', '기본 설정, 반, 교재, 계좌, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
+    hubBtn('설정', '기본 설정, 수업료 표, 반, 교재, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
 }
 
 /* ---------- 원장님: 오늘 수업 (목록에서는 출석만, 세부 내용은 "자세히") ---------- */
@@ -609,7 +614,7 @@ function viewStudent() {
   if (sec === 'report') return [back, reportForm(st)];
   if (sec === 'info') return [back, studentForm(st)];
   if (sec === 'fee') return [back, h('div', { class: 'card' }, h('h2', null, '수업료'),
-    h('p', null, (pl.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 · ' + dayLabel(pl.cycleStart) + ' 시작') + ' · 월 ' + pl.count + '회' + (feeOf(pl.count) ? ' · ' + feeOf(pl.count) : '')),
+    h('p', null, (pl.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 · ' + dayLabel(pl.cycleStart) + ' 시작') + ' · 월 ' + pl.count + '회' + (feeItem(pl) ? ' · ' + feeItem(pl).name : '') + (planFee(pl) ? ' · ' + planFee(pl) : '')),
     h('p', { class: 'small' }, '이번 회차 수업 ' + c.done + ' / ' + pl.count + '회'), payBox(st, cym, (+cym.slice(5)) + '월 회차'), dueCell(st),
     h('p', { class: 'small' }, '결제 기준과 횟수는 "스케줄 · 교재"에서 바꿉니다.'))];
   if (sec === 'del') return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생을 삭제할까요?'), h('p', null, '출석·점수·스케줄 기록도 함께 지워지며 되돌릴 수 없습니다.'),
@@ -781,7 +786,7 @@ function viewFees() {
   var pushAll = dues.length && API.pushSupported ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '결제 안내 대상 ' + dues.length + '명'), h('div', { class: 'small' }, '학부모 휴대폰으로 결제 안내 알림을 보냅니다. 누를 때마다 한 번씩 갑니다.')),
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.delId !== 'pushall') { UI.delId = 'pushall'; toast('한 번 더 누르면 대상 ' + dues.length + '명의 학부모에게 알림을 보냅니다.'); return; } UI.delId = ''; sendDuePush(dues); } }, '대상 전체에 보내기'))) : null;
   return [h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
-    return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (feeOf(pl.count) ? ' · ' + feeOf(pl.count) : ''))),
+    return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (planFee(pl) ? ' · ' + planFee(pl) : ''))),
       payBox(st, ym, (+ym.slice(5)) + '월 회차'), dueCell(st),
       payDue(st.id) && API.pushSupported ? h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: function () { sendDuePush([st]); } }, '앱 알림 보내기')) : null); }));
 }
@@ -873,11 +878,12 @@ function planParts(st) {
   var cyc = h('input', { type: 'date', value: p.cycleStart, min: ym + '-01', max: ym + '-' + pad2(dim(ym)), disabled: p.billing === 'month' });
   var bill = h('select', { onchange: function () { var m = bill.value === 'month'; cyc.disabled = m; if (m) cyc.value = ym + '-01'; } }, [['cycle', '회차 기준 결제 (회차 시작일부터 한 달)'], ['month', '매월 1일 결제 (1일부터 말일까지)']].map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (p.billing === o[0]) e.selected = true; return e; }));
   var rows = p.cls ? null : dayRows(p.dayList);
-  var count = h('select', null, [4, 8, 12].map(function (n) { var f = feeOf(n), o = h('option', { value: n }, '월 ' + n + '회' + (n === 8 ? ' (기본)' : '') + (f ? ' · ' + f : '')); if (p.count === n) o.selected = true; return o; }));
+  var count = h('select', null, [4, 8, 12].map(function (n) { var o = h('option', { value: n }, '월 ' + n + '회' + (n === 8 ? ' (기본)' : '')); if (p.count === n) o.selected = true; return o; }));
+  var fl = feeList(), feeSel = h('select', null, [h('option', { value: '' }, fl.length ? '선택 안 함' : '수업료 표가 비어 있습니다')].concat(fl.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.amount ? ' · ' + x.amount : '')); if (p.feeId === x.id) o.selected = true; return o; })));
   var cs = p.courses.concat([{}, {}, {}]).slice(0, 3);
   var cIn = cs.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses', value: c.name || '', placeholder: '선택 또는 직접 입력' }), b1: h('input', { type: 'text', list: 'dl-books', value: b[0] || '' }), b2: h('input', { type: 'text', list: 'dl-books', value: b[1] || '' }), b3: h('input', { type: 'text', list: 'dl-books', value: b[2] || '' }), pct: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: c.pct == null ? '' : c.pct }) }; });
   function submit(e) { e.preventDefault();
-    var data = { billing: bill.value, dayList: rows ? readDayRows(rows, def) : p.dayList, startDay: bill.value !== 'month' && cyc.value && cyc.value.slice(0, 7) === ym ? +cyc.value.slice(8) : 1, count: +count.value || 8,
+    var data = { billing: bill.value, dayList: rows ? readDayRows(rows, def) : p.dayList, startDay: bill.value !== 'month' && cyc.value && cyc.value.slice(0, 7) === ym ? +cyc.value.slice(8) : 1, count: +count.value || 8, feeId: feeSel.value,
       courses: cIn.map(function (c) { return { name: c.name.value.trim(), books: [c.b1.value.trim(), c.b2.value.trim(), c.b3.value.trim()].filter(Boolean), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; }) };
     S.plans.set(st.id + '_' + ym, data);
     API.savePlan(st.id, ym, data).then(function () { toast(st.name + ' 학생 ' + (+ym.slice(5)) + '월 스케줄을 저장했습니다.'); }, fail); render(true); }
@@ -885,7 +891,8 @@ function planParts(st) {
     h('datalist', { id: 'dl-courses' }, (C.COURSES || []).map(function (x) { return h('option', { value: x }); })),
     h('datalist', { id: 'dl-books' }, (S.settings.books || []).map(function (x) { return h('option', { value: x }); })),
     h('div', { class: 'note' }, own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.'),
-    h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field('월 수업 횟수 · 수업료', count)),
+    h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field('월 수업 횟수', count), field('수업료 (과정별 수업료 표에서 선택)', feeSel)),
+    fl.length ? null : h('p', { class: 'small' }, '고를 수업료가 없습니다. "설정 > 수업료 표"에서 과정별 수업료를 먼저 입력해 주세요.'),
     h('p', { class: 'small' }, '회차 기준 결제는 정한 회차 시작일부터 다음 달 같은 날 전까지를 한 회차로 봅니다. 매월 1일 결제는 1일부터 말일까지 한 달 동안 정한 횟수를 진행합니다.'),
     h('div', { class: 'lab' }, '1주 수업 요일과 시작 시각 (매주 반복)'),
     p.cls ? h('div', { class: 'note' }, p.cls.name + ' 소속 학생입니다. 반 스케줄(' + daysLabel(p) + ')을 따릅니다. 반 스케줄은 "설정 > 반 설정"에서 바꿉니다.')
@@ -1024,7 +1031,7 @@ function viewParent() {
   var tests = ss.filter(function (s) { return s.score != null && s.score !== ''; });
   var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과'), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {};
     return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '')), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, '이 달에 입력된 점수가 없습니다.'));
-  var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, (plan.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 (' + dayLabel(plan.cycleStart) + ' 시작)') + ' · 월 ' + per + '회' + (feeOf(per) ? ' · ' + feeOf(per) : '')), S.settings.account ? h('div', { class: 'acct' }, h('span', { class: 'lab' }, acctLabel()), h('b', { class: 'acctno' }, S.settings.account), h('button', { type: 'button', class: 'btn sm', onclick: function () { try { navigator.clipboard.writeText(String(S.settings.account).replace(/[^0-9]/g, '')).then(function () { toast('계좌번호를 복사했습니다.'); }, function () { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); }); } catch (e) { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); } } }, '계좌번호 복사'), payButtons(feeOf(plan.count))) : null, makeupLabel() ? h('p', { class: 'small' }, '지정 보강일 · ' + makeupLabel()) : null,
+  var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, (plan.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 (' + dayLabel(plan.cycleStart) + ' 시작)') + ' · 월 ' + per + '회' + (planFee(plan) ? ' · ' + planFee(plan) : '')), S.settings.account ? h('div', { class: 'acct' }, h('span', { class: 'lab' }, acctLabel()), h('b', { class: 'acctno' }, S.settings.account), h('button', { type: 'button', class: 'btn sm', onclick: function () { try { navigator.clipboard.writeText(String(S.settings.account).replace(/[^0-9]/g, '')).then(function () { toast('계좌번호를 복사했습니다.'); }, function () { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); }); } catch (e) { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); } } }, '계좌번호 복사'), payButtons(feeOf(plan.count))) : null, makeupLabel() ? h('p', { class: 'small' }, '지정 보강일 · ' + makeupLabel()) : null,
     h('p', { class: 'small' }, tu && tu.paid ? ('납부 확인 ' + dayLabel(tu.at)) : '아직 납부 확인 전입니다.'));
   var cal = h('div', { class: 'card' }, h('h2', null, '수업 달력'), calendar(st, ym, null));
   /* 자녀가 두 명 이상이면 화면 맨 위에 자녀 버튼을 계속 둡니다. */
@@ -1047,10 +1054,9 @@ function viewSetup() {
     mtime = h('input', { type: 'time', value: s.makeupTime || '' }),
     shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: !!s.showInquiry }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
   function saveSettings(patch, msg) { var d = Object.assign({}, S.settings, patch); S.settings = d; API.saveSettings(d).then(function () { toast(msg); }, fail); render(true); }
-  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, fees: { 4: f4.value.trim(), 8: f8.value.trim(), 12: f12.value.trim() }, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
+  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
     h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace)),
-    h('div', { class: 'lab' }, '월 수업료 (학부모 화면과 수업 스케줄에 표시)'),
-    h('div', { class: 'row' }, field('월 4회', f4), field('월 8회 (기본)', f8), field('월 12회', f12)),
+    h('p', { class: 'small' }, '수업료 금액은 "설정 > 수업료 표"에서 과정별로 입력하고, 학생의 스케줄에서 골라 지정합니다.'),
     h('div', { class: 'row' }, field('지정 보강 요일', mdow), field('보강 시작 시각', mtime), field('입금 은행 · 예금주', accName), field('입금 계좌번호', acc)),
     field('카카오페이 송금 링크 (선택 · 넣으면 학부모 화면에 버튼이 생깁니다)', kpay),
     h('p', { class: 'small' }, '"입금 은행 · 예금주"는 은행 이름을 맨 앞에 적어 주세요(예: 하나은행 매쓰피아수학학원). 토스 송금 버튼이 이 은행 이름과 계좌번호로 만들어집니다.'),
@@ -1086,10 +1092,21 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
+  /* 수업료 표 (과정별 수업료 미리 입력) */
+  var fOld = feeList(), fN = Math.max(fOld.length + 2, 4, UI.feeRows || 0);
+  var fRows = []; for (var fi = 0; fi < fN; fi++) { var fo = fOld[fi] || {}; fRows.push({ id: fo.id || '', name: h('input', { type: 'text', value: fo.name || '', placeholder: '예: 중등과정 월 8회', 'aria-label': '과정 이름 ' + (fi + 1) }), amount: h('input', { type: 'text', inputmode: 'numeric', value: fo.amount || '', placeholder: '예: 300000', 'aria-label': '수업료 ' + (fi + 1) }) }); }
+  function readFees() { return fRows.map(function (r, i) { return { id: r.id || ('f' + Date.now().toString(36) + i), name: r.name.value.trim(), amount: wonText(r.amount.value) }; }).filter(function (x) { return x.name; }); }
+  var feeForm = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var list = readFees(); UI.feeRows = 0; saveSettings({ feeList: list }, '수업료 표를 저장했습니다. (' + list.length + '개)'); } },
+    h('h2', null, '수업료 표 (과정별)'), h('p', { class: 'small' }, '과정 이름과 한 달 수업료를 미리 넣어 두면, 학생의 "스케줄 · 과정"에서 골라 지정할 수 있습니다. 숫자만 넣으면 "300,000원"처럼 바뀝니다. 과정 이름을 비우고 저장하면 그 줄은 지워집니다.'),
+    h('div', { class: 'col feerows' }, fRows.map(function (r) { return h('div', { class: 'row feerow' }, field('과정 이름', r.name), field('월 수업료', r.amount)); })),
+    h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '수업료 표 저장'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { var cur = readFees(); S.settings = Object.assign({}, S.settings, { feeList: cur }); UI.feeRows = Math.max(cur.length, fN) + 3; render(true); } }, '줄 추가')),
+    h('p', { class: 'small' }, '이미 학생에게 지정한 수업료의 금액을 여기서 바꾸면, 그 학생들의 화면에도 바뀐 금액이 나옵니다.'));
   var sec = UI.setSec || '';
   function open(k) { return function () { UI.setSec = k; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
   if (!sec) return [h('div', { class: 'hub' },
-    hubBtn('기본 설정', '시작 시각, 지각 기준, 수업료, 보강 요일, 입금계좌', 0, open('base')),
+    hubBtn('기본 설정', '시작 시각, 지각 기준, 보강 요일, 입금계좌, 알림', 0, open('base')),
+    hubBtn('수업료 표', feeList().length ? feeList().length + '개 · ' + feeList().slice(0, 2).map(function (x) { return x.name; }).join(', ') : '과정별 수업료 미리 입력', 0, open('fees')),
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
     hubBtn('교재 목록', (s.books || []).length + '권', 0, open('books')),
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
@@ -1099,7 +1116,7 @@ function viewSetup() {
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', 'class': '반 설정', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'class' ? cform : bform];
+  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', 'class': '반 설정', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'fees' ? feeForm : sec === 'class' ? cform : bform];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.
