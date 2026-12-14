@@ -371,5 +371,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .chip.stage{background:#E6F0FB;color:#1F4E8C}
 .nowrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .stagerow,.timerow{margin-top:8px}
+.padhead{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.padhead .padtitle{margin:0}
+.voicebtn{white-space:nowrap}
+@media (orientation:landscape) and (min-width:640px){.app.padmode .padhead{grid-area:title}.app.padmode .padhead .padtitle{grid-area:auto}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

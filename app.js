@@ -994,25 +994,40 @@ function padPress(k) {
   render(true);
 }
 function padReset() { UI.padCode = ''; UI.padWho = null; UI.padMsg = null; render(true); }
+/* 출결 패드 음성 안내: 등원·하원을 누르면 소리 내어 알려 줍니다. 패드 화면의 '음성' 버튼으로 끄고 켭니다(이 기기에만 저장). */
+function voiceOn() { try { return localStorage.getItem('mp-pad-voice') !== '0'; } catch (e) { return UI.voiceOff !== true; } }
+function voiceSet(on) { UI.voiceOff = !on; try { localStorage.setItem('mp-pad-voice', on ? '1' : '0'); } catch (e) {} if (!on) { try { window.speechSynthesis.cancel(); } catch (e2) {} } }
+function voicePrime() { /* 아이폰·아이패드는 버튼을 누른 순간에 한 번 소리를 열어 두어야 뒤이은 안내가 나옵니다 */
+  if (!voiceOn() || UI.voicePrimed || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ko-KR'; window.speechSynthesis.speak(u); UI.voicePrimed = true; } catch (e) {}
+}
+function say(text) {
+  if (!voiceOn() || !text || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  try { var ss = window.speechSynthesis; ss.cancel(); var u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; u.rate = 1; u.pitch = 1;
+    var v = (ss.getVoices() || []).filter(function (x) { return /^ko/i.test(x.lang || ''); })[0]; if (v) u.voice = v; ss.speak(u); } catch (e) {}
+}
 function padRecord(mode) {
   if (UI.padBusy || !UI.padWho) return;
+  voicePrime();
   var code = UI.padWho.code; UI.padBusy = true; clearTimeout(padT); render(true);
   API.padCheck(code, mode).then(function (r) {
-    if (!r || !r.ok) UI.padMsg = { err: true, t: '등록되지 않은 번호입니다', s: '번호를 다시 확인해 주세요.' };
+    if (!r || !r.ok) { UI.padMsg = { err: true, t: '등록되지 않은 번호입니다', s: '번호를 다시 확인해 주세요.' }; say('등록되지 않은 번호입니다.'); }
     else if (r.mode === 'out') UI.padMsg = { t: r.name + ' 학생 · 하원 ' + r.time, s: '하원 시각을 기록했습니다.' };
     else if (r.already) UI.padMsg = { t: r.name + ' 학생 · 이미 등원 기록이 있습니다', s: '등원 ' + r.time + ' 으로 기록되어 있습니다.' };
     else UI.padMsg = { t: r.name + ' 학생 · 등원 ' + r.time, s: r.late ? (r.late + '분 지각으로 기록했습니다.') : '출석으로 기록했습니다.' };
+    if (r && r.ok) say(r.mode === 'out' ? r.name + ' 학생, 하원했습니다. 안녕히 가세요.' : r.already ? r.name + ' 학생, 이미 등원 기록이 있습니다.' : r.name + ' 학생, 등원했습니다.' + (r.late ? ' ' + r.late + '분 지각입니다.' : ''));
     if (isAdmin()) loadMonth(today().slice(0, 7), true).catch(function () {});
     /* 등원·하원이 실제로 기록됐을 때만 학부모에게 앱 알림을 보냅니다. (설정에서 끌 수 있고, 학부모도 끌 수 있습니다) */
     if (r && r.ok && !r.already && S.settings.attendPush !== false && API.attendPush) API.attendPush(code, r.mode === 'out' ? 'out' : 'in').catch(function () {});
-  }, function (e) { UI.padMsg = { err: true, t: '기록하지 못했습니다', s: (e && e.message) || '' }; })
+  }, function (e) { UI.padMsg = { err: true, t: '기록하지 못했습니다', s: (e && e.message) || '' }; say('기록하지 못했습니다. 다시 눌러 주세요.'); })
   .then(function () { UI.padBusy = false; UI.padCode = ''; UI.padWho = null; render(true); padT = setTimeout(padReset, 5000); });
 }
 function viewPad() {
   var m = UI.padMsg, w = UI.padWho;
   function rec(mode, label) { var o = { type: 'button', class: 'btn' + (w ? ' pri' : ''), style: 'flex:1;min-height:64px;font-size:20px', onclick: function () { padRecord(mode); } }; if (!w || UI.padBusy) o.disabled = true; return h('button', o, label); }
   return [h('div', { class: 'padv' },
-    h('h2', { class: 'padtitle' }, '출결번호 4자리를 눌러 주세요'),
+    h('div', { class: 'padhead' }, h('h2', { class: 'padtitle' }, '출결번호 4자리를 눌러 주세요'),
+      window.speechSynthesis ? h('button', { type: 'button', class: 'btn sm voicebtn', 'aria-pressed': voiceOn() ? 'true' : 'false', onclick: function () { var on = !voiceOn(); voiceSet(on); if (on) { UI.voicePrimed = false; say('음성 안내를 켰습니다.'); } render(true); } }, voiceOn() ? '음성 켬' : '음성 끔') : null),
     h('div', { class: 'dots', 'aria-label': '입력한 자리 수 ' + UI.padCode.length }, [0, 1, 2, 3].map(function (i) { return h('span', { class: i < UI.padCode.length ? 'on' : '' }); })),
     h('div', { class: 'keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '지움', '0', '처음'].map(function (k) { return h('button', { type: 'button', onclick: function () { padPress(k); } }, k); })),
     h('div', { class: 'msg' + (w ? ' who' : ''), role: 'status' }, UI.padBusy ? h('span', { class: 'small' }, '확인하는 중입니다.')
