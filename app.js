@@ -91,6 +91,22 @@ var queue = new Map();
 function chain(key, fn) { var prev = queue.get(key) || Promise.resolve(); var next = prev.then(fn).then(function () { return true; }, function (e) { fail(e); return false; }); queue.set(key, next); return next; }
 function sessKey(date, sid) { return date + '_' + sid; }
 function getSess(date, sid) { return S.sessions.get(sessKey(date, sid)) || null; }
+/* 학생의 현재 상황: 등원해 있는 동안만 보입니다. 직접 고르면 그 값을, 아니면 수업 시작 시각부터 지난 시간으로 자동 계산합니다.
+   (진도수업 2시간 → 문제풀이 60분 → 테스트 40분 → 이후 자습) */
+var STAGES = ['진도수업 중', '문제풀이 중', '테스트 중', '자습 중'];
+function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+function autoStage(st, se, date) {
+  if ((se.kind || '') === '자습') return '자습 중';
+  var pl = planFor(st.id, cycleYmOf(st.id, date)), sched = onDay(pl, date) || isMakeupDate(st.id, date);
+  if (!se.kind && !sched) return '자습 중';
+  var start = sched ? mins(timeOn(pl, dowOf(date))) : null, a = mins(se.inAt); if (start == null || (a != null && a > start)) start = a; if (start == null) return '';
+  var el = nowMin() - start; return el < 0 ? '수업 대기 중' : el < 120 ? STAGES[0] : el < 180 ? STAGES[1] : el < 220 ? STAGES[2] : STAGES[3];
+}
+function stageOf(st, date) {
+  var se = getSess(date, st.id); if (!se || date !== today() || !se.inAt || se.outAt || se.status === '결석' || se.status === '사전결석') return '';
+  var m = se.note && se.note.stage; return STAGES.indexOf(m) >= 0 ? m : autoStage(st, se, date);
+}
+function stageForParent(st, date) { var v = stageOf(st, date); if ((v === STAGES[1] && !S.settings.showSolve) || (v === STAGES[2] && !S.settings.showTest)) return '수업 중'; return v; }
 function patchSess(date, sid, patch) {
   var cur = getSess(date, sid) || { sid: sid, date: date }, n = {}, k;
   for (k in cur) n[k] = cur[k]; for (k in patch) n[k] = patch[k];
@@ -469,17 +485,23 @@ function viewToday() {
     function noteTxt(k, ph) { var inp = h('input', { type: 'text', value: note[k] || '', placeholder: ph, onchange: function () { setNote(k, inp.value.trim()); } }); return inp; }
     function noteSel(k, opts) { var sel = h('select', { onchange: function () { setNote(k, sel.value); } }, [h('option', { value: '' }, '선택 안 함')].concat(opts.map(function (o) { var e = h('option', { value: o }, o); if (note[k] === o) e.selected = true; return e; }))); return sel; }
     function kindBtn(v) { return h('button', { type: 'button', class: 'btn sm', 'aria-pressed': kind === v ? 'true' : 'false', onclick: function () { patchSess(date, st.id, { kind: v }); render(true); } }, v); }
+    var stage = stageOf(st, date), stageSel = null;
+    if (stage) { var se0 = getSess(date, st.id) || {}; stageSel = h('select', { 'aria-label': st.name + ' 현재 상황', onchange: function () { setNote('stage', stageSel.value); render(true); } },
+      [h('option', { value: '' }, '자동 (' + autoStage(st, se0, date) + ')')].concat(STAGES.map(function (o) { var e = h('option', { value: o }, o); if (note.stage === o) e.selected = true; return e; }))); }
     return h('div', { class: 'card stu' },
       h('div', { class: 'between' },
-        h('div', null, h('div', { class: 'sl' }, h('b', { class: 'stu-n' }, st.name), s.status ? h('span', { class: 'chip' + (s.confirmed ? '' : ' warn') }, (kind === '자습' ? '자습 · ' : '') + (s.confirmed ? '확정' : '확정 전')) : null), h('div', { class: 'small' }, [pl.cls ? pl.cls.name : sch(st), mk ? '보강 수업' : sched ? timeOn(pl, dow) + ' 수업' : movedTo(st.id, date) ? '보강일로 옮김' : '수업 요일 아님'].filter(Boolean).join(' · ')),
+        h('div', null, h('div', { class: 'sl' }, h('b', { class: 'stu-n' }, st.name), s.status ? h('span', { class: 'chip' + (s.confirmed ? '' : ' warn') }, (kind === '자습' ? '자습 · ' : '') + (s.confirmed ? '확정' : '확정 전')) : null, stage ? h('span', { class: 'chip stage' }, stage) : null), h('div', { class: 'small' }, [pl.cls ? pl.cls.name : sch(st), mk ? '보강 수업' : sched ? timeOn(pl, dow) + ' 수업' : movedTo(st.id, date) ? '보강일로 옮김' : '수업 요일 아님'].filter(Boolean).join(' · ')),
           s.inAt ? h('div', { class: 'small' }, '등원 ' + s.inAt + (s.outAt ? ' · 하원 ' + s.outAt : '')) : null, s.status === '지각' && s.lateMin ? h('div', { class: 'late' }, s.lateMin + '분 지각') : null,
           !open && (note.progress || extra) ? h('div', { class: 'small' }, [note.progress ? '진도 ' + note.progress : '', extra].filter(Boolean).join(' · ')) : null),
         h('button', { type: 'button', class: 'btn sm', 'aria-expanded': open ? 'true' : 'false', onclick: function () { UI.openSid = open ? '' : st.id; render(true); } }, open ? '접기' : '자세히')),
       h('div', { class: 'seg' }, STAT.map(function (v) { return h('button', { type: 'button', class: 'btn sm', 'aria-pressed': s.status === v ? 'true' : 'false', onclick: function () { setStatus(v); } }, v); })),
+      stageSel ? h('div', { class: 'row stagerow' }, field('현재 상황 (자동 또는 직접 선택)', stageSel)) : null,
+      isAdmin() ? h('div', { class: 'row timerow' }, field('등원 시각', timeInp('inAt', '등원 시각')), field('하원 시각', timeInp('outAt', '하원 시각'))) : null,
       field('특이사항 (이 학생만 · 학부모 화면에 표시)', noteTxt('special', '예: 서술형 풀이가 좋아졌습니다')),
       open ? h('div', { class: 'editor' },
         h('div', { class: 'lab' }, '수업 출석인지 자습인지'), h('div', { class: 'seg' }, kindBtn('수업'), kindBtn('자습'), h('span', { class: 'small' }, '자습은 회차에 넣지 않습니다.')),
-        h('div', { class: 'row' }, field('등원 시각', timeInp('inAt', '등원 시각')), field('하원 시각', timeInp('outAt', '하원 시각')), field('테스트 점수', txt('score', '테스트 점수', 'number'))),
+        h('div', { class: 'row' }, field('테스트 점수', txt('score', '테스트 점수', 'number'))),
+        isAdmin() ? null : h('p', { class: 'small' }, '등원 · 하원 시각은 원장님만 고칠 수 있습니다.'),
         h('div', { class: 'lab' }, '참여 확인'), h('div', { class: 'seg' }, chk('lesson', '수업'), chk('solve', '문제풀이'), chk('test', '테스트'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(s.makeup || mk), onchange: function (e) { patchSess(date, st.id, { makeup: e.target.checked }); render(true); } }), '보강 수업으로 진행')),
         field('미참석 사유', txt('reason', '미참석 사유', 'text', '예: 학교 행사')),
@@ -1015,6 +1037,7 @@ function viewParent() {
   var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.month = mon.value; Promise.all([loadMonth(UI.month), loadMonth(ymAdd(UI.month, 1))]).then(function () { render(true); }, fail); } });
   var ss = monthSessions(st.id, ym), c = counts(ss), n = 0, tu = S.tuition.get(ym + '_' + st.id);
   var head = h('div', { class: 'card hero' }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')), h('div', { class: 'between herorow' }, LEVEL_NAME[levelOf(st.id, ym)] ? h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, ym)]) : h('span', null, ''), !admin && payDue(st.id) ? h('button', { type: 'button', class: 'btn pri sm', onclick: function () { openPay(st); } }, '결제하기') : null),
+    (function () { var sg = stageForParent(st, today()), se = getSess(today(), st.id); if (!se || !se.inAt) return null; return h('div', { class: 'nowrow' }, sg ? h('span', { class: 'chip stage' }, '지금 ' + sg) : null, h('span', { class: 'small' }, '오늘 등원 ' + se.inAt + (se.outAt ? ' · 하원 ' + se.outAt : ''))); })(),
     h('div', { class: 'row' }, admin ? field('학생 선택 (원장님 미리보기)', sel) : null, field('조회 월', mon)),
     h('div', { class: 'meta' }, [plan.cls ? plan.cls.name : '', daysLabel(plan), '수업 2시간' + (S.settings.showSolve ? ' → 문제풀이 60분' : '') + (S.settings.showTest ? ' → 테스트 40분+' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
     h('div', { class: 'meta' }, h('span', null, '회차 시작일 ' + dayLabel(plan.cycleStart))));
@@ -1135,5 +1158,6 @@ function viewSetup() {
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.
 window.APP_reload = function () { UI.screen = 'welcome'; UI.calSel = ''; S.months.clear(); API.me().then(function (m) { ME = m; return loadAll(); }).then(function () { render(true); }, fail); };
 
+setInterval(function () { if (!BOOT.ready || !ME) return; var r = route(), el = document.activeElement, tag = el && el.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return; if (r === 'today' || r === 'home' || ME.role === 'parent') render(true); }, 60000);
 boot(); render(true);
 })();
