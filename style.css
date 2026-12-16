@@ -375,5 +375,11 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .padhead .padtitle{margin:0}
 .voicebtn{white-space:nowrap}
 @media (orientation:landscape) and (min-width:640px){.app.padmode .padhead{grid-area:title}.app.padmode .padhead .padtitle{grid-area:auto}}
+.consrec h3{margin:14px 0 4px;font-size:16px}
+.consrec h3:first-child{margin-top:0}
+.consrec textarea{width:100%;min-height:84px;padding:10px 12px;box-sizing:border-box;resize:vertical}
+.consrec .checks{gap:8px}
+.consrec .checks .chk{align-items:flex-start;word-break:keep-all}
+.testrec{margin:8px 0}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

@@ -997,13 +997,66 @@ function viewMembers() {
 }
 
 /* ---------- 원장님: 상담 신청 ---------- */
+/* 상담 신청자의 최초 상담 기록지 · 테스트 기록 · 확인 사항 (원장님만 봅니다. consults.record 에 저장) */
+var CONSULT_CHECKS = [['privacy', '개인정보 수집 · 이용 동의 확인'], ['fee', '수업료 · 결제 기준 안내'], ['makeup', '보강 규정 안내 (사전 알림, 수업 시작 후 결석은 출석 간주)'], ['time', '수업 구성 · 시간 안내 (수업 2시간 + 문제풀이 + 테스트)'], ['course', '과정 · 교재 · 커리큘럼 안내'], ['schedule', '수업 요일 · 시간 · 시작일 협의'], ['app', '학부모 앱 설치 · 가입 · 알림 켜기 안내'], ['pad', '출결 패드 사용법 · 출결번호 안내'], ['contact', '연락 가능 시간 · 비상 연락처 확인'], ['goal', '목표와 학부모 요청 사항 확인'], ['result', '테스트 결과 상담 완료']];
+var CONSULT_RESULT = ['등록 예정', '보류 (재연락 필요)', '등록 완료', '미등록'];
+function consultRecord(c) {
+  var rec = c.record && typeof c.record === 'object' ? c.record : {}, timer = null;
+  function save() { c.record = rec; clearTimeout(timer); timer = setTimeout(function () { API.consultUpdate(c.id, { record: rec }).catch(fail); }, 500); }
+  function put(k, v) { if (v === '' || v == null || v === false) delete rec[k]; else rec[k] = v; save(); }
+  function txt(k, ph, type) { var i = h('input', { type: type || 'text', value: rec[k] || '', placeholder: ph || null, onchange: function () { put(k, i.value.trim()); } }); return i; }
+  function area(k, ph) { var t = h('textarea', { rows: 3, placeholder: ph || null, onchange: function () { put(k, t.value.trim()); } }); t.value = rec[k] || ''; return t; }
+  function sel(k, opts) { var e = h('select', { onchange: function () { put(k, e.value); render(true); } }, [h('option', { value: '' }, '선택 안 함')].concat(opts.map(function (o) { var x = h('option', { value: o }, o); if (rec[k] === o) x.selected = true; return x; }))); return e; }
+  var tests = Array.isArray(rec.tests) ? rec.tests : [];
+  function setTests(l) { rec.tests = l; if (!l.length) delete rec.tests; save(); }
+  function testRow(t, i) {
+    function tp(k, v) { var l = tests.slice(); l[i] = Object.assign({}, l[i]); if (v === '' || v == null) delete l[i][k]; else l[i][k] = v; tests = l; setTests(l); }
+    function ti(k, ph, type) { var e = h('input', { type: type || 'text', value: t[k] == null ? '' : t[k], placeholder: ph || null, inputmode: type === 'number' ? 'numeric' : null, onchange: function () { tp(k, e.value.trim()); } }); return e; }
+    var nm = testNameInput(t.name || '', function (v) { tp('name', v); });
+    return h('div', { class: 'editor testrec' }, h('div', { class: 'between' }, h('b', null, '테스트 ' + (i + 1)), h('button', { type: 'button', class: 'btn sm', onclick: function () { var l = tests.slice(); l.splice(i, 1); setTests(l); render(true); } }, '이 테스트 지우기')),
+      h('div', { class: 'row' }, field('테스트일', ti('date', '', 'date')), field('테스트 이름', nm.el)),
+      h('div', { class: 'row' }, field('테스트 범위', ti('range', '예: 중2-1 전 범위')), field('점수', ti('score', '예: 72', 'number')), field('만점', ti('full', '예: 100', 'number')), field('걸린 시간 (분)', ti('min', '예: 50', 'number'))),
+      field('잘하는 단원', ti('strong', '예: 연산, 방정식')), field('취약한 단원', ti('weak', '예: 함수, 도형의 성질')),
+      field('평가 의견', ti('memo', '예: 개념은 알지만 서술형 풀이가 약함')), field('추천 과정 · 반', ti('rec', '예: 중2-1 복습 후 중2-2 진행')));
+  }
+  var checks = rec.checks && typeof rec.checks === 'object' ? rec.checks : {};
+  return h('div', { class: 'editor consrec' },
+    h('h3', null, '최초 상담 기록지'),
+    h('div', { class: 'row' }, field('상담일', txt('date', '', 'date')), field('상담 방법', sel('way', ['방문', '전화', '온라인'])), field('상담한 사람', txt('by', '예: 원장'))),
+    h('div', { class: 'row' }, field('학교', txt('school', '예: ○○중')), field('학년', txt('grade', c.grade || '예: 중2')), field('상담 온 분', sel('who', ['어머니', '아버지', '학생 본인', '학생과 학부모', '기타']))),
+    h('div', { class: 'lab' }, '지금 수학 학습 상황'),
+    h('div', { class: 'row' }, field('학교 진도', txt('progress', '예: 중2-2 도형')), field('선행 진도', txt('ahead', '예: 중3-1 절반')), field('쓰는 교재', txt('books', '예: 개념서, 유형서'))),
+    h('div', { class: 'row' }, field('최근 내신 성적', txt('naesin', '예: 2학기 중간 78점 / B')), field('모의고사 등급', txt('mock', '고등학생만')), field('학원 · 과외 경험', txt('before', '예: 1년 다님, 3개월 쉼'))),
+    field('강점', txt('strong', '예: 계산이 빠르고 꾸준함')), field('약점 · 취약 단원', txt('weak', '예: 서술형, 함수 단원')),
+    field('학습 습관 · 성향', txt('habit', '예: 숙제는 하지만 오답 정리를 하지 않음')),
+    h('div', { class: 'lab' }, '목표와 희망'),
+    h('div', { class: 'row' }, field('목표 (학교 · 성적 · 진로)', txt('goal', '예: 내신 A, ○○고 진학')), field('희망 과정', txt('course', '예: 중2-2 + 중3-1 선행'))),
+    h('div', { class: 'row' }, field('희망 요일 · 시간', txt('wish', '예: 화 · 목 18시')), field('희망 횟수', sel('count', ['월 4회', '월 8회', '월 12회'])), field('희망 시작일', txt('start', '', 'date'))),
+    field('학부모 요청 사항', area('request', '예: 숙제 검사를 꼼꼼히, 시험 기간 보충 희망')),
+    field('상담 내용', area('note', '상담하며 나눈 이야기를 적어 주세요.')),
+    h('h3', null, '테스트 기록'),
+    tests.length ? tests.map(testRow) : h('p', { class: 'small' }, '아직 입력한 테스트가 없습니다.'),
+    h('div', null, h('button', { type: 'button', class: 'btn', onclick: function () { setTests(tests.concat([{ date: today() }])); render(true); } }, '테스트 추가')),
+    h('h3', null, '확인 사항'),
+    h('div', { class: 'col checks' }, CONSULT_CHECKS.map(function (ck) { return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!checks[ck[0]], onchange: function (e) { var n = Object.assign({}, checks); if (e.target.checked) n[ck[0]] = true; else delete n[ck[0]]; checks = n; rec.checks = n; if (!Object.keys(n).length) delete rec.checks; save(); } }), ck[1]); })),
+    h('h3', null, '상담 결과'),
+    h('div', { class: 'row' }, field('결과', sel('result', CONSULT_RESULT)), field('다시 연락할 날', txt('recall', '', 'date')), field('등록 예정일', txt('join', '', 'date'))),
+    field('결과 메모', txt('resultMemo', '예: 기말고사 끝나고 시작하기로 함')),
+    h('p', { class: 'small' }, '입력하면 바로 저장됩니다. 이 기록은 원장님만 볼 수 있고 학부모 · 선생님 화면에는 나오지 않습니다.'));
+}
+function consultSummary(c) { var r = c.record || {}, t = Array.isArray(r.tests) ? r.tests : [], n = r.checks ? Object.keys(r.checks).length : 0, out = [];
+  if (r.date) out.push('상담 ' + dayLabel(r.date)); if (t.length) out.push('테스트 ' + t.length + '건' + (t[t.length - 1].score !== undefined && t[t.length - 1].score !== '' ? ' · ' + t[t.length - 1].score + (t[t.length - 1].full ? '/' + t[t.length - 1].full : '') + '점' : ''));
+  if (n) out.push('확인 ' + n + '/' + CONSULT_CHECKS.length); if (r.recall && r.result !== '등록 완료' && r.result !== '미등록') out.push('재연락 ' + dayLabel(r.recall)); return out; }
 function viewConsults() {
   if (!S.consults.length) return [h('div', { class: 'card' }, h('h2', null, '상담 신청이 없습니다'), h('p', { class: 'small' }, '첫 화면의 "처음 오신 분 상담 신청"으로 들어온 내용이 여기에 보입니다.'))];
   return S.consults.map(function (c) {
     var memo = h('input', { type: 'text', value: c.memo || '', placeholder: '상담 메모', 'aria-label': c.name + ' 상담 메모', onchange: function () { c.memo = memo.value.trim(); API.consultUpdate(c.id, { memo: c.memo }).catch(fail); } });
     return h('div', { class: 'card' },
-      h('div', { class: 'sl' }, h('h2', null, c.name), h('span', { class: 'chip' + (c.done ? '' : ' warn') }, c.done ? '처리 완료' : '새 신청'), h('span', { class: 'small' }, String(c.created_at || '').slice(0, 10))),
+      h('div', { class: 'sl' }, h('h2', null, c.name), h('span', { class: 'chip' + (c.done ? '' : ' warn') }, c.done ? '처리 완료' : '새 신청'), (c.record || {}).result ? h('span', { class: 'chip' }, c.record.result) : null, h('span', { class: 'small' }, String(c.created_at || '').slice(0, 10))),
       h('p', null, fmtPhone(c.phone) + (c.grade ? ' · ' + c.grade : '')), c.message ? h('p', { class: 'pre' }, c.message) : null, memo,
+      consultSummary(c).length ? h('p', { class: 'small' }, consultSummary(c).join(' · ')) : null,
+      h('div', null, h('button', { type: 'button', class: 'btn', 'aria-expanded': UI.consOpen === c.id ? 'true' : 'false', onclick: function () { UI.consOpen = UI.consOpen === c.id ? '' : c.id; render(true); } }, UI.consOpen === c.id ? '상담 기록지 접기' : '상담 기록지 · 테스트 기록')),
+      UI.consOpen === c.id ? consultRecord(c) : null,
       h('div', { class: 'row' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!c.done, onchange: function (e) { c.done = e.target.checked; API.consultUpdate(c.id, { done: c.done }).then(function () { render(true); }, fail); } }), '처리 완료'),
         UI.delId === c.id ? h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; API.consultDelete(c.id).then(function () { S.consults = S.consults.filter(function (x) { return x.id !== c.id; }); render(true); }, fail); } }, '삭제 확인'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; render(true); } }, '취소'))
           : h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = c.id; render(true); } }, '삭제')));
