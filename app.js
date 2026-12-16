@@ -445,13 +445,13 @@ function viewHome() {
   var list = studentList(), d = today(), todayN = 0, doneN = 0, waitN = 0;
   list.forEach(function (st) { var pl = planFor(st.id, cycleYmOf(st.id, d)); if ((onDay(pl, d) && !movedTo(st.id, d)) || isMakeupDate(st.id, d)) todayN++; var se = getSess(d, st.id); if (se && se.status) { doneN++; if (!se.confirmed) waitN++; } });
   if (isTeacher()) return [h('div', { class: 'hub' },
-    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '' }); }),
+    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
     hubBtn('의견 교류', newComments() ? '원장님의 새 의견 ' + newComments() + '건' : '원장님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', '담당 학생 ' + list.length + '명 · 수업 달력, 보강', 0, function () { go('students', { addStudent: false }); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학원 공지 보기', 0, function () { go('notices', { noticeEdit: '' }); }))];
   var pend = S.members.filter(function (m) { return m.status === 'pending'; }).length, cons = S.consults.filter(function (c) { return !c.done; }).length, due = dueCount();
   return [h('div', { class: 'hub' },
-    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '' }); }),
+    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
     hubBtn('의견 교류', newComments() ? '선생님의 새 의견 ' + newComments() + '건' : '선생님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', list.length + '명 · 등록, 스케줄, 달력, 보강' + (list.filter(needConsent).length ? ' · 등록 동의 대기 ' + list.filter(needConsent).length + '명' : ''), list.filter(needConsent).length, function () { go('students', { addStudent: false, prefill: null }); }),
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
@@ -554,7 +554,22 @@ function viewToday() {
     h('p', { class: 'small' }, '출석, 수업·자습 구분, 점수, 알림장을 모두 확인한 뒤 확정해 주세요. 확정해야 출석이 회차에 들어가고, 그 전에는 학부모 화면에 "확인 대기"로 보입니다.'),
     h('p', null, recs.length ? '기록 ' + recs.length + '명 중 확정 ' + (recs.length - wait.length) + '명 · 확정 전 ' + wait.length + '명' : '아직 기록이 없습니다.'),
     h('div', null, h('button', cbtn, wait.length ? dayLabel(date) + ' 수업 확정 (' + wait.length + '명)' : recs.length ? '모두 확정되었습니다' : '확정할 기록이 없습니다')));
-  /* 반별로 묶어서, 반 진도와 숙제는 한 번에 넣고 특이사항은 학생마다 적습니다. */
+  /* 목록에는 학생을 한 줄씩만 보여 주고, 누르면 그 학생 창이 열립니다. */
+  function row(st) {
+    var se = getSess(date, st.id) || {}, pl = planOn(st), mk = isMakeupDate(st.id, date), sc = (onDay(pl, date) && !movedTo(st.id, date)) || mk, sg = stageOf(st, date);
+    return h('button', { type: 'button', class: 'sturow', onclick: function () { UI.pickSid = st.id; UI.openSid = st.id; window.scrollTo(0, 0); render(true); } },
+      h('span', { class: 'sturow-main' }, h('b', { class: 'stu-n' }, st.name),
+        h('span', { class: 'small' }, [pl.cls ? pl.cls.name : sch(st), mk ? '보강 수업' : sc ? timeOn(pl, dow, date) + ' 수업' : '수업 요일 아님', se.inAt ? '등원 ' + se.inAt + (se.outAt ? ' · 하원 ' + se.outAt : '') : ''].filter(Boolean).join(' · '))),
+      h('span', { class: 'sturow-tags' }, se.status ? h('span', { class: 'chip' + (se.status === '출석' ? '' : ' warn') }, se.status + (se.status === '지각' && se.lateMin ? ' ' + se.lateMin + '분' : '')) : h('span', { class: 'chip mute' }, '기록 없음'),
+        sg ? h('span', { class: 'chip stage' }, sg) : null, se.status ? h('span', { class: 'chip' + (se.confirmed ? '' : ' warn') }, se.confirmed ? '확정' : '확정 전') : null, h('span', { class: 'sturow-go', 'aria-hidden': 'true' }, '›')));
+  }
+  var picked = UI.pickSid ? S.students.get(UI.pickSid) : null;
+  if (picked) { var order = on.concat(off), pi = -1; order.forEach(function (x, i) { if (x.id === picked.id) pi = i; });
+    var nav = function (st2, label) { return st2 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.pickSid = st2.id; UI.openSid = st2.id; window.scrollTo(0, 0); render(true); } }, label) : h('span', null, ''); };
+    return [h('div', { class: 'between pickbar' }, h('button', { type: 'button', class: 'btn', onclick: function () { UI.pickSid = ''; UI.openSid = ''; render(true); } }, '← 오늘 수업 목록'), h('span', { class: 'small' }, dayLabel(date))),
+      card(picked),
+      h('div', { class: 'between pickbar' }, nav(pi > 0 ? order[pi - 1] : null, '‹ 이전 학생'), nav(pi >= 0 && pi < order.length - 1 ? order[pi + 1] : null, '다음 학생 ›'))]; }
+  /* 반별로 묶어서, 반 진도와 숙제는 한 번에 넣습니다. */
   function classBox(cls, mem) {
     function common(k) { var v = ((getSess(date, mem[0].id) || {}).note || {})[k] || ''; return mem.every(function (x) { return (((getSess(date, x.id) || {}).note || {})[k] || '') === v; }) ? v : ''; }
     var prog = h('input', { type: 'text', value: common('progress'), placeholder: '예: 일차함수의 그래프 2단원', 'aria-label': cls.name + ' 오늘 진도' }), hw = h('input', { type: 'text', value: common('nextHw'), placeholder: '예: 교재 84–87쪽', 'aria-label': cls.name + ' 과제' });
@@ -563,16 +578,16 @@ function viewToday() {
         toast(cls.name + ' ' + mem.length + '명에게 진도' + (w ? '와 과제' : '') + '를 넣었습니다.'); render(true); } },
       h('div', { class: 'between' }, h('h2', null, cls.name), h('span', { class: 'small' }, mem.length + '명 · ' + timeOn(planOn(mem[0]), dow, date) + (isAdmin() && teacherName(cls.teacher) ? ' · 담당 ' + teacherName(cls.teacher) : ''))),
       h('div', { class: 'row' }, field('오늘 진도 (반 전체)', prog), field('과제 (반 전체)', hw)),
-      h('div', { class: 'between' }, h('span', { class: 'small' }, '반 학생 모두에게 한 번에 들어갑니다. 학생별 특이사항은 아래 각 학생 칸에 적어 주세요.'), h('button', { type: 'submit', class: 'btn pri' }, '반 전체에 넣기')));
+      h('div', { class: 'between' }, h('span', { class: 'small' }, '반 학생 모두에게 한 번에 들어갑니다. 학생별 특이사항은 아래에서 학생을 눌러 적어 주세요.'), h('button', { type: 'submit', class: 'btn pri' }, '반 전체에 넣기')));
   }
   var groups = [], gmap = {};
   on.forEach(function (x) { var c = planOn(x).cls, k = c ? c.id : ''; if (!gmap[k]) { gmap[k] = { cls: c, mem: [] }; groups.push(gmap[k]); } gmap[k].mem.push(x); });
   groups.sort(function (a, b) { return (a.cls ? 0 : 1) - (b.cls ? 0 : 1); });
-  var onNodes = []; groups.forEach(function (g) { if (g.cls) onNodes.push(classBox(g.cls, g.mem)); else if (groups.length > 1) onNodes.push(h('div', { class: 'lab' }, '반이 없는 학생')); g.mem.forEach(function (x) { onNodes.push(card(x)); }); });
+  var onNodes = []; groups.forEach(function (g) { if (g.cls) onNodes.push(classBox(g.cls, g.mem)); else if (groups.length > 1) onNodes.push(h('div', { class: 'lab' }, '반이 없는 학생')); onNodes.push(h('div', { class: 'stulist' }, g.mem.map(row))); });
   var mineBar = hasMine ? h('div', { class: 'kids', role: 'group', 'aria-label': '보는 범위' }, h('button', { type: 'button', class: 'btn', 'aria-pressed': UI.mineOnly ? 'false' : 'true', onclick: function () { UI.mineOnly = false; render(true); } }, '전체 학생 ' + allN + '명'), h('button', { type: 'button', class: 'btn', 'aria-pressed': UI.mineOnly ? 'true' : 'false', onclick: function () { UI.mineOnly = true; render(true); } }, '내 담당만')) : null;
   return [mineBar, head, sum].concat(on.length ? onNodes : [h('div', { class: 'card' }, h('p', null, dayLabel(date) + ' 에는 수업이 있는 학생이 없습니다.'))],
     off.length ? [h('button', { type: 'button', class: 'btn', onclick: function () { UI.showOff = !UI.showOff; render(true); } }, UI.showOff ? '수업 요일이 아닌 학생 접기' : '수업 요일이 아닌 학생 ' + off.length + '명 보기')] : [],
-    UI.showOff ? off.map(card) : [], [confirmBox]);
+    UI.showOff ? [h('div', { class: 'stulist' }, off.map(row))] : [], [confirmBox]);
 }
 
 /* ---------- 원장님: 학생 (목록 → 학생을 누르면 그 학생 화면) ---------- */
@@ -687,7 +702,7 @@ function viewStudent() {
     return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')),
         h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), '이번 회차 ' + c.done + ' / ' + pl.count + '회' + (c.pending ? ' (확정 전 ' + c.pending + '회)' : '')].filter(Boolean).map(function (t) { return h('span', null, t); }))),
       h('div', { class: 'card' }, h('h2', null, '과정과 교재'), pl.courses.length ? h('ul', { class: 'sess' }, pl.courses.map(function (co) { return h('li', null, h('b', null, co.name || ''), h('span', { class: 'small' }, [co.book1, co.book2, co.book3].filter(Boolean).join(' · ') + (co.progress != null && co.progress !== '' ? ' · 진도율 ' + co.progress + '%' : ''))); })) : h('p', { class: 'small' }, '등록된 과정이 없습니다.')),
-      h('div', { class: 'hub' }, hubBtn('오늘 수업 기록', '출석, 진도, 태도, 과제, 의견, 시험지', 0, function () { go('today', { date: today(), openSid: st.id, showOff: true }); }), hubBtn('수업 달력', '출석 기록 보기 · 보강일 지정', 0, open('cal')), hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')))]; }
+      h('div', { class: 'hub' }, hubBtn('오늘 수업 기록', '출석, 진도, 태도, 과제, 의견, 시험지', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }), hubBtn('수업 달력', '출석 기록 보기 · 보강일 지정', 0, open('cal')), hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')))]; }
   if (!sec) return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')),
       LEVEL_NAME[levelOf(st.id, cym)] ? h('div', null, h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, cym)])) : null,
       h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), '이번 회차 ' + c.done + ' / ' + pl.count + '회' + (c.pending ? ' (확정 전 ' + c.pending + '회)' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
@@ -695,7 +710,7 @@ function viewStudent() {
       isAdmin() ? S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? h('div', { class: 'parentapp' }, h('span', { class: 'small' }, m.name), memberApp(m)) : null; }) : null),
     payNote(st, true),
     h('div', { class: 'hub two' },
-      hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, showOff: true }); }),
+      hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }),
       hubBtn('수업 달력', '보강 · 테스트일 지정', 0, open('cal')),
       hubBtn('스케줄 · 교재', '요일, 시각, 과정, 진도율', 0, open('plan')),
       hubBtn('요일 변경', pl.alt ? (+pl.alt.from.slice(5, 7)) + '/' + (+pl.alt.from.slice(8)) + '부터 ' + listLabel(pl.alt.dayList) : '지정한 날짜부터 수업 요일 바꾸기', 0, open('chg')),

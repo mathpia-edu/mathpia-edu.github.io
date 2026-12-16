@@ -386,5 +386,13 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .doc .facts{margin:0 0 8px;padding-left:18px;font-weight:600}
 .doc .docbody{white-space:pre-wrap;word-break:keep-all;font-size:14px;line-height:1.6;max-height:220px;overflow:auto;padding:8px 10px;background:var(--bg);border-radius:10px}
 .doc .agree{margin-top:10px;font-weight:600;align-items:flex-start}
+.stulist{display:flex;flex-direction:column;gap:8px}
+.sturow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:12px 14px;min-height:58px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 2px 0 rgba(0,0,0,.06);cursor:pointer;font:inherit;color:inherit}
+.sturow:active{transform:translateY(1px);box-shadow:none}
+.sturow-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sturow-main .small{word-break:keep-all}
+.sturow-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;flex:none;max-width:55%}
+.sturow-go{font-size:22px;color:var(--muted,#6b7280);line-height:1}
+.pickbar{margin:4px 0}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
