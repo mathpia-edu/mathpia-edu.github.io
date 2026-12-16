@@ -24,8 +24,8 @@
   const uid = () => session && session.user && session.user.id;
 
   // 서버 표 모양 ↔ 앱에서 쓰는 모양
-  const stIn = (r) => ({ id: r.id, name: r.name, school: r.school || '', sPhone: r.student_phone || '', gPhone: r.guardian_phone || '', gRel: r.guardian_rel || '모', klass: r.klass || '', teacher: r.teacher_id || '', code: r.code || '', codeSrc: r.code_src || '' });
-  const stOut = (d) => ({ name: d.name, school: d.school || null, student_phone: d.sPhone || null, guardian_phone: d.gPhone || null, guardian_rel: d.gRel || null, klass: d.klass || null, teacher_id: d.teacher || null, code: d.code, code_src: d.codeSrc || null });
+  const stIn = (r) => ({ id: r.id, name: r.name, school: r.school || '', sPhone: r.student_phone || '', gPhone: r.guardian_phone || '', gRel: r.guardian_rel || '모', klass: r.klass || '', teacher: r.teacher_id || '', code: r.code || '', codeSrc: r.code_src || '', consentReq: !!r.consent_req });
+  const stOut = (d) => ({ name: d.name, school: d.school || null, student_phone: d.sPhone || null, guardian_phone: d.gPhone || null, guardian_rel: d.gRel || null, klass: d.klass || null, teacher_id: d.teacher || null, code: d.code, code_src: d.codeSrc || null, consent_req: !!d.consentReq });
   const seIn = (r) => ({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: r.lesson, solve: r.solve, test: r.test, makeup: !!r.makeup, score: r.score, reason: r.reason || '', memo: r.memo || '', makeupDate: r.makeup_date || '', kind: r.kind || '', note: r.note || {}, confirmed: !!r.confirmed, confirmedAt: r.confirmed_at || '' });
   const nb = (v) => (v === undefined ? null : v);
   const seOut = (s) => ({ student_id: s.sid, date: s.date, status: s.status || null, in_at: s.inAt || null, out_at: s.outAt || null, late_min: s.lateMin || 0, lesson: nb(s.lesson), solve: nb(s.solve), test: nb(s.test), makeup: !!s.makeup, score: (s.score === '' || s.score == null) ? null : s.score, reason: s.reason || null, memo: s.memo || null, makeup_date: s.makeupDate || null, kind: s.kind || null, note: s.note || {}, confirmed: !!s.confirmed, confirmed_at: s.confirmed ? (s.confirmedAt || new Date().toISOString()) : null, updated_at: new Date().toISOString() });
@@ -168,6 +168,10 @@
     // 접속 기록(설치 여부·마지막 접속)과, 원장님 화면용 학부모별 알림 기기 수
     async touch(installed) { must(await sb.rpc('touch_me', { p_installed: !!installed })); },
     async pushCounts() { const rows = must(await sb.from('push_subs').select('member_id')); const n = {}; rows.forEach((r) => { n[r.member_id] = (n[r.member_id] || 0) + 1; }); return n; },
+    // 등록 동의 기록: 학부모가 자기 자녀에 대해 남기고, 원장님이 봅니다.
+    async consents() { return must(await sb.from('consents').select('id,student_id,who,items,snapshot,agreed_at')).map((r) => ({ id: r.id, sid: r.student_id, who: r.who || '', items: r.items || [], snapshot: r.snapshot || [], at: r.agreed_at })); },
+    async saveConsent(sid, d) { must(await sb.from('consents').insert({ student_id: sid, who: d.who, items: d.items, snapshot: d.snapshot })); },
+    async deleteConsents(sid) { must(await sb.from('consents').delete().eq('student_id', sid)); },
     async padWho(code) { return must(await sb.rpc('pad_who', { p_code: code })); },
     async padCheck(code, mode) { return must(await sb.rpc('pad_check', { p_code: code, p_mode: mode })); }
   };
