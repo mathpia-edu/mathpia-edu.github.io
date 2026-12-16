@@ -381,5 +381,10 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .consrec .checks{gap:8px}
 .consrec .checks .chk{align-items:flex-start;word-break:keep-all}
 .testrec{margin:8px 0}
+.consent .doc,.card .doc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;background:#fff}
+.doc h3{margin:0 0 6px;font-size:16px}
+.doc .facts{margin:0 0 8px;padding-left:18px;font-weight:600}
+.doc .docbody{white-space:pre-wrap;word-break:keep-all;font-size:14px;line-height:1.6;max-height:220px;overflow:auto;padding:8px 10px;background:var(--bg);border-radius:10px}
+.doc .agree{margin-top:10px;font-weight:600;align-items:flex-start}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
