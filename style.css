@@ -407,5 +407,10 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .payline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .paydt{display:inline-flex;align-items:center;gap:6px}
 .paydt .paydate{width:auto;min-height:40px;padding:6px 10px}
+.pastlist{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pastlist li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.pastlist .pl-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pastlist .pl-main .small{word-break:keep-all}
+.pastlist .pl-btns{display:flex;gap:6px;flex:none}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

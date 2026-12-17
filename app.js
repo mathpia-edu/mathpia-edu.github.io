@@ -214,6 +214,12 @@ function planFee(pl) { var it = feeItem(pl); return it ? (it.amount || '') : fee
 function wonText(v) { v = String(v || '').trim(); if (/^\d[\d,]*$/.test(v)) { var n = +v.replace(/,/g, ''); return n ? n.toLocaleString('ko-KR') + '원' : ''; } return v; }
 function lateInfo(st, inAt, date) { date = date || today(); var a = mins(inAt), b = mins(timeOn(planFor(st.id, cycleYmOf(st.id, date)), dowOf(date), date)); if (a == null || b == null) return 0; var d = a - b; return d > (+S.settings.grace || 0) ? d : 0; }
 
+/* 지나간 날짜에 기록은 있는데 아직 확정하지 않은 수업 (자기가 볼 수 있는 학생만) */
+function pastPending(ids) { var t = today(), out = {};
+  S.sessions.forEach(function (v) { if (v.date < t && !v.confirmed && (v.status === '출석' || v.status === '지각' || v.status === '당일결석') && S.students.has(v.sid) && (!ids || ids[v.sid])) (out[v.date] = out[v.date] || []).push(v); });
+  return Object.keys(out).sort().reverse().map(function (d) { return { date: d, list: out[d] }; }); }
+function confirmSess(v) { var st = S.students.get(v.sid), pl = planFor(v.sid, cycleYmOf(v.sid, v.date)), isS = (onDay(pl, v.date) && !movedTo(v.sid, v.date)) || isMakeupDate(v.sid, v.date);
+  return patchSess(v.date, v.sid, { confirmed: true, confirmedAt: new Date().toISOString(), kind: v.kind || (isS ? '수업' : '자습') }); }
 /* ---------- 계산 ---------- */
 function studentList() { var a = Array.from(S.students.values()); a.sort(function (x, y) { return (x.name || '').localeCompare(y.name || '', 'ko'); }); return a; }
 function monthSessions(sid, ym) { var a = [], from = planFor(sid, ym).cycleStart, to = cycleEnd(sid, ym); S.sessions.forEach(function (v) { if (v.sid === sid && v.date >= from && v.date < to && v.status) a.push(v); }); a.sort(function (x, y) { return x.date < y.date ? -1 : 1; }); return a; }
@@ -459,14 +465,15 @@ function emptyStudents() { if (isTeacher()) return h('div', { class: 'card' }, h
 function viewHome() {
   var list = studentList(), d = today(), todayN = 0, doneN = 0, waitN = 0;
   list.forEach(function (st) { var pl = planFor(st.id, cycleYmOf(st.id, d)); if ((onDay(pl, d) && !movedTo(st.id, d)) || isMakeupDate(st.id, d)) todayN++; var se = getSess(d, st.id); if (se && se.status) { doneN++; if (!se.confirmed) waitN++; } });
+  var pastN = 0; pastPending().forEach(function (g) { pastN += g.list.length; });
   if (isTeacher()) return [h('div', { class: 'hub' },
-    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
+    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : '') + (pastN ? ' · 지난 수업 확정 전 ' + pastN + '건' : ''), waitN + pastN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
     hubBtn('의견 교류', newComments() ? '원장님의 새 의견 ' + newComments() + '건' : '원장님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', '담당 학생 ' + list.length + '명 · 수업 달력, 보강', 0, function () { go('students', { addStudent: false }); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학원 공지 보기', 0, function () { go('notices', { noticeEdit: '' }); }))];
   var pend = S.members.filter(function (m) { return m.status === 'pending'; }).length, cons = S.consults.filter(function (c) { return !c.done; }).length, due = dueCount();
   return [h('div', { class: 'hub' },
-    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : ''), waitN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
+    hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : '') + (pastN ? ' · 지난 수업 확정 전 ' + pastN + '건' : ''), waitN + pastN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
     hubBtn('의견 교류', newComments() ? '선생님의 새 의견 ' + newComments() + '건' : '선생님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', list.length + '명 · 등록, 스케줄, 달력, 보강' + (list.filter(needConsent).length ? ' · 등록 동의 대기 ' + list.filter(needConsent).length + '명' : ''), list.filter(needConsent).length, function () { go('students', { addStudent: false, prefill: null }); }),
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
@@ -565,6 +572,17 @@ function viewToday() {
       var now = new Date().toISOString(); wait.forEach(function (x) { var se = getSess(date, x.id), isS = (onDay(planOn(x), date) && !movedTo(x.id, date)) || isMakeupDate(x.id, date); patchSess(date, x.id, { confirmed: true, confirmedAt: now, kind: se.kind || (isS ? '수업' : '자습') }); });
       toast(dayLabel(date) + ' 수업 ' + wait.length + '명을 확정했습니다.'); render(true); } };
   if (!wait.length) cbtn.disabled = true;
+  /* 지나간 수업 확정: 날짜를 바꾸지 않고 여기서 바로 확정할 수 있습니다. */
+  if (!UI.pastLoaded) { UI.pastLoaded = true; loadMonth(ymAdd(today().slice(0, 7), -1)).then(function () { render(); }, function () {}); }
+  var vis = {}; list.forEach(function (x) { vis[x.id] = 1; });
+  var pastG = pastPending(vis), pastTotal = 0; pastG.forEach(function (g) { pastTotal += g.list.length; });
+  var pastBox = pastG.length ? h('div', { class: 'card confirm past' }, h('h2', null, '지나간 수업 확정'),
+    h('p', { class: 'small' }, '기록은 있는데 아직 확정하지 않은 지난 수업입니다. 확정해야 회차에 들어갑니다. 내용을 먼저 보려면 "보기"를 누르세요.'),
+    h('ul', { class: 'pastlist' }, pastG.map(function (g) { return h('li', null,
+      h('div', { class: 'pl-main' }, h('b', null, dayLabel(g.date)), h('span', { class: 'small' }, g.list.length + '명 · ' + g.list.map(function (v) { return S.students.get(v.sid).name + '(' + statLabel(v) + ')'; }).join(', '))),
+      h('div', { class: 'pl-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.date = g.date; UI.pickSid = ''; loadMonth(g.date.slice(0, 7)).then(function () { render(true); window.scrollTo(0, 0); }, fail); } }, '보기'),
+        h('button', { type: 'button', class: 'btn sm pri', onclick: function () { g.list.forEach(confirmSess); toast(dayLabel(g.date) + ' 수업 ' + g.list.length + '명을 확정했습니다.'); render(true); } }, '이 날 확정'))); })),
+    pastG.length > 1 ? h('div', null, h('button', { type: 'button', class: 'btn pri', onclick: function () { if (UI.delId !== 'pastall') { UI.delId = 'pastall'; toast('한 번 더 누르면 지난 수업 ' + pastTotal + '건을 모두 확정합니다.'); return; } UI.delId = ''; pastG.forEach(function (g) { g.list.forEach(confirmSess); }); toast('지난 수업 ' + pastTotal + '건을 모두 확정했습니다.'); render(true); } }, '지난 수업 모두 확정 (' + pastTotal + '건)')) : null) : null;
   var confirmBox = h('div', { class: 'card confirm' }, h('h2', null, '수업 확정'),
     h('p', { class: 'small' }, '출석, 수업·자습 구분, 점수, 알림장을 모두 확인한 뒤 확정해 주세요. 확정해야 출석이 회차에 들어가고, 그 전에는 학부모 화면에 "확인 대기"로 보입니다.'),
     h('p', null, recs.length ? '기록 ' + recs.length + '명 중 확정 ' + (recs.length - wait.length) + '명 · 확정 전 ' + wait.length + '명' : '아직 기록이 없습니다.'),
@@ -602,7 +620,7 @@ function viewToday() {
   var mineBar = hasMine ? h('div', { class: 'kids', role: 'group', 'aria-label': '보는 범위' }, h('button', { type: 'button', class: 'btn', 'aria-pressed': UI.mineOnly ? 'false' : 'true', onclick: function () { UI.mineOnly = false; render(true); } }, '전체 학생 ' + allN + '명'), h('button', { type: 'button', class: 'btn', 'aria-pressed': UI.mineOnly ? 'true' : 'false', onclick: function () { UI.mineOnly = true; render(true); } }, '내 담당만')) : null;
   return [mineBar, head, sum].concat(on.length ? onNodes : [h('div', { class: 'card' }, h('p', null, dayLabel(date) + ' 에는 수업이 있는 학생이 없습니다.'))],
     off.length ? [h('button', { type: 'button', class: 'btn', onclick: function () { UI.showOff = !UI.showOff; render(true); } }, UI.showOff ? '수업 요일이 아닌 학생 접기' : '수업 요일이 아닌 학생 ' + off.length + '명 보기')] : [],
-    UI.showOff ? [h('div', { class: 'stulist' }, off.map(row))] : [], [confirmBox]);
+    UI.showOff ? [h('div', { class: 'stulist' }, off.map(row))] : [], [confirmBox, pastBox]);
 }
 
 /* ---------- 원장님: 학생 (목록 → 학생을 누르면 그 학생 화면) ---------- */
