@@ -426,5 +426,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .herohead{gap:8px;align-items:center}
 .herohead .chip{font-size:13.5px}
 .btn.pick .sl{width:100%}
+.cycnav{display:flex;flex-direction:column;gap:8px;flex:1 1 100%}
+.cycnav .between{gap:8px;align-items:center}
+.cycnav b{text-align:center;flex:1}
+.cycnav>.btn{align-self:center}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

@@ -48,9 +48,9 @@ function teacherSelect(val) { return h('select', null, [h('option', { value: '' 
 function loadMonth(ym, force) {
   if (S.months.has(ym) && !force) return Promise.resolve();
   return API.monthData(ym).then(function (d) {
-    S.sessions.forEach(function (v, k) { if (v.date.slice(0, 7) === ym) S.sessions.delete(k); });
+    S.sessions.forEach(function (v, k) { if (v.date.slice(0, 7) === ym) (cyClear(), S.sessions).delete(k); });
     S.days.forEach(function (v, k) { if (k.slice(0, 7) === ym) S.days.delete(k); });
-    d.sessions.forEach(function (s) { S.sessions.set(s.date + '_' + s.sid, s); });
+    d.sessions.forEach(function (s) { (cyClear(), S.sessions).set(s.date + '_' + s.sid, s); });
     d.days.forEach(function (x) { S.days.set(x.date, x); });
     S.months.add(ym);
     /* 원장님·선생님만 보는 메모는 따로 불러옵니다. 서버에 표가 아직 없으면 조용히 넘어갑니다. */
@@ -68,11 +68,15 @@ function loadAll() {
     S.students = new Map(r[0].map(function (s) { return [s.id, s]; }));
     S.tuition = new Map(r[1].map(function (t) { return [t.ym + '_' + t.sid, t]; }));
     for (var k in r[2]) S.settings[k] = r[2][k];
-    S.plans = new Map(r[3].map(function (x) { return [x.sid + '_' + x.ym, x.data]; }));
+    cyClear(); S.plans = new Map(r[3].map(function (x) { return [x.sid + '_' + x.ym, x.data]; }));
     S.notices = r[4] || []; S.inquiries = r[5] || [];
     S.reports = new Map((r[6] || []).map(function (x) { return [x.sid + '_' + x.ym, x.body]; })); S.papers = r[7] || []; S.consents = r[8] || [];
     if (isAdmin()) { S.members = r[9]; S.guardians = r[10]; S.consults = r[11]; S.pushN = r[12] || {}; }
     var ms = Array.from(S.months); [UI.month, ymAdd(UI.month, 1), ymAdd(UI.month, -1), UI.date.slice(0, 7)].forEach(function (m) { if (ms.indexOf(m) < 0) ms.push(m); });
+    /* 회차가 달과 상관없이 이어지므로, 첫 스케줄 달부터 지금까지의 수업 기록을 모두 불러옵니다(최대 24달). */
+    var nowYm = today().slice(0, 7), lo = nowYm; S.plans.forEach(function (v, k) { var m = k.slice(k.lastIndexOf('_') + 1); if (/^\d{4}-\d\d$/.test(m) && m < lo) lo = m; });
+    if (lo < ymAdd(nowYm, -24)) lo = ymAdd(nowYm, -24);
+    for (var mm = lo; mm <= ymAdd(nowYm, 1); mm = ymAdd(mm, 1)) if (ms.indexOf(mm) < 0) ms.push(mm);
     return Promise.all(ms.map(function (m) { return loadMonth(m, true); }));
   }).then(function () { UI.lastLoad = Date.now(); });
 }
@@ -117,7 +121,7 @@ function statLabel(s) { if (!s || !s.status) return ''; var m = markOf(s); if (s
 function patchSess(date, sid, patch) {
   var cur = getSess(date, sid) || { sid: sid, date: date }, n = {}, k;
   for (k in cur) n[k] = cur[k]; for (k in patch) n[k] = patch[k];
-  S.sessions.set(sessKey(date, sid), n);
+  (cyClear(), S.sessions).set(sessKey(date, sid), n);
   return chain('s' + sessKey(date, sid), function () { return API.saveSession(n); });
 }
 function ymAdd(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + '-' + pad2(m + 1); }
@@ -148,22 +152,22 @@ function testNameInput(value, onChange) {
 function extraOn(sid, date) { var hit = null; S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; (v.extras || []).forEach(function (t) { if (t.date === date) hit = t; }); }); return hit; }
 function setExtra(sid, ym, date, ex) {
   S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid || !(v.extras || []).some(function (t) { return t.date === date; })) return;
-    var n = Object.assign({}, v, { extras: v.extras.filter(function (t) { return t.date !== date; }) }), m = k.slice(i + 1); S.plans.set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
+    var n = Object.assign({}, v, { extras: v.extras.filter(function (t) { return t.date !== date; }) }), m = k.slice(i + 1); (cyClear(), S.plans).set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
   if (!ex) return;
   var key = sid + '_' + ym, bp = bestPlan(sid, ym), cur = S.plans.get(key);
-  if (!cur) { cur = Object.assign({}, bp.data); delete cur.tests; delete cur.extras; }
+  if (!cur) { cur = Object.assign({}, bp.data); delete cur.tests; delete cur.extras; delete cur.leaves; delete cur.startDate; }
   var next = Object.assign({}, cur, { extras: (cur.extras || []).concat([{ date: date, time: ex.time || '', free: !!ex.free }]) });
-  S.plans.set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
+  (cyClear(), S.plans).set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
 }
 function setTest(sid, ym, date, name, range) {
   S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid || !(v.tests || []).some(function (t) { return t.date === date; })) return;
-    var n = Object.assign({}, v, { tests: v.tests.filter(function (t) { return t.date !== date; }) }), m = k.slice(i + 1); S.plans.set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
+    var n = Object.assign({}, v, { tests: v.tests.filter(function (t) { return t.date !== date; }) }), m = k.slice(i + 1); (cyClear(), S.plans).set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
   if (name == null) return;
-  var key = sid + '_' + ym, cur = S.plans.get(key) || Object.assign({}, bestPlan(sid, ym).data, { tests: [] });
+  var key = sid + '_' + ym, cur = S.plans.get(key); if (!cur) { cur = Object.assign({}, bestPlan(sid, ym).data, { tests: [] }); delete cur.startDate; delete cur.extras; delete cur.leaves; }
   var next = Object.assign({}, cur, { tests: (cur.tests || []).concat([{ date: date, name: name, range: range || '' }]) });
-  S.plans.set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
+  (cyClear(), S.plans).set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
 }
-function planFor(sid, ym) {
+function planFor(sid, ym, nominal) {
   var bp = bestPlan(sid, ym), bym = bp.ym;
   var p = bp.data, cl = classOf(S.students.get(sid)), def = S.settings.start || '18:00', dl = normDays(cl || p);
   dl.forEach(function (x) { if (!x.time) x.time = p.start || def; });
@@ -175,7 +179,7 @@ function planFor(sid, ym) {
     if (src.next.from <= ym + '-01') dl = nl; else { alt = { from: src.next.from, dayList: nl }; rawNext = src.next; }
   }
   var billing = p.billing === 'month' ? 'month' : 'cycle', sd = billing === 'month' ? 1 : Math.min(+p.startDay || 1, dim(ym));
-  return { billing: billing, dayList: dl, days: dl.map(function (x) { return x.d; }), start: dl.length ? dl[0].time : (p.start || def), cycleStart: ym + '-' + pad2(sd), count: +p.count || 8, feeId: p.feeId || '', courses: p.courses || [], from: bym, cls: cl, alt: alt, rawNext: rawNext, sid: sid };
+  return { billing: billing, dayList: dl, days: dl.map(function (x) { return x.d; }), start: dl.length ? dl[0].time : (p.start || def), cycleStart: nominal || billing === 'month' ? ym + '-' + pad2(sd) : effStart(sid, ym), count: +p.count || 8, feeId: p.feeId || '', courses: p.courses || [], from: bym, cls: cl, alt: alt, rawNext: rawNext, sid: sid };
 }
 function listOn(plan, ds) { return plan.alt && ds && ds >= plan.alt.from ? plan.alt.dayList : plan.dayList; }
 /* 보강 시각: 보강으로 옮길 때 정한 시각(수업 기록의 note.mkTime)이 먼저, 없으면 설정의 보강 시작 시각 */
@@ -194,12 +198,12 @@ function leaveName(b) { return String((b && b.name) || '').trim() || '휴원'; }
 function leaveLabel(b) { return leaveName(b) + ' ' + dayLabel(b.from) + (b.to !== b.from ? ' ~ ' + dayLabel(b.to) : ''); }
 function setLeave(sid, b, add) {
   S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid || !(v.leaves || []).some(function (t) { return t.from === b.from && t.to === b.to; })) return;
-    var n = Object.assign({}, v, { leaves: v.leaves.filter(function (t) { return !(t.from === b.from && t.to === b.to); }) }), m = k.slice(i + 1); S.plans.set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
+    var n = Object.assign({}, v, { leaves: v.leaves.filter(function (t) { return !(t.from === b.from && t.to === b.to); }) }), m = k.slice(i + 1); (cyClear(), S.plans).set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
   if (!add) return;
   var ym = b.from.slice(0, 7), key = sid + '_' + ym, cur = S.plans.get(key);
-  if (!cur) { cur = Object.assign({}, bestPlan(sid, ym).data); delete cur.tests; delete cur.extras; delete cur.leaves; }
+  if (!cur) { cur = Object.assign({}, bestPlan(sid, ym).data); delete cur.tests; delete cur.extras; delete cur.leaves; delete cur.startDate; }
   var next = Object.assign({}, cur, { leaves: (cur.leaves || []).concat([{ from: b.from, to: b.to, name: b.name || '휴원' }]) });
-  S.plans.set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
+  (cyClear(), S.plans).set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
 }
 /* 그 학생이 쉬는 날인지: 학생 휴원 기간이 먼저, 없으면 학원 방학 기간 */
 function offOn(sid, ds) { return (sid && leaveOn(sid, ds)) || breakOn(ds); }
@@ -207,16 +211,52 @@ function offName(b) { return breakList().indexOf(b) >= 0 ? breakName(b) : leaveN
 function onDay(plan, ds) { if (plan.sid && extraOn(plan.sid, ds)) return true; return !offOn(plan.sid, ds) && onDayRaw(plan, ds); }
 /* 회차에 들어가는 수업일인지: 회차에 넣지 않는 추가 수업(보충)은 빠집니다. */
 function onCycleDay(plan, ds) { var ex = plan.sid ? extraOn(plan.sid, ds) : null; return ex ? !ex.free : onDay(plan, ds); }
-// 회차 기간: 회차 시작일부터 다음 달 회차 시작일 전날까지
-function cycleEnd(sid, ym) { return planFor(sid, ymAdd(ym, 1)).cycleStart; }
+/* ===== 회차 기준 결제: 달과 상관없이, 정해진 횟수(예: 8회)가 끝난 다음 날부터 다음 회차가 이어집니다. =====
+   - 첫 회차 시작일은 처음 넣은 스케줄의 회차 시작일입니다.
+   - 그다음 회차부터는 앞 회차의 마지막 수업일 다음 날이 시작일입니다. (휴강 · 방학 · 휴원으로 밀리면 그만큼 뒤로 갑니다)
+   - 스케줄에 startDate(날짜)를 직접 넣어 둔 회차는 그 날짜에서 새로 시작합니다.
+   ym 은 회차를 구분하는 번호로만 씁니다(수업료 납부 기록 · 스케줄 저장 위치). */
+var CY = {};
+function cyClear() { CY = {}; }
+function addDay(ds, n) { var q = ds.split('-'), d = new Date(+q[0], +q[1] - 1, +q[2] + n); return ymdOf(d); }
+function scheduleRun(plan, sid, start, end) { var out = [], q = start.split('-'), dt = new Date(+q[0], +q[1] - 1, +q[2]), skip = 0;
+  for (var i = 0; i < 240 && out.length - skip < plan.count; i++) { var ds = ymdOf(dt); if (end && ds >= end) break; if (onCycleDay(plan, ds)) { out.push(ds); if (offDay(sid, ds)) skip++; } dt.setDate(dt.getDate() + 1); }
+  return { dates: out, full: out.length - skip >= plan.count }; }
+function effStart(sid, ym, depth) { var key = 's' + sid + ym; if (CY[key]) return CY[key];
+  var bp = bestPlan(sid, ym), p = bp.data, month = p.billing === 'month', r = ym + '-' + pad2(month ? 1 : Math.min(+p.startDay || 1, dim(ym)));
+  if (!month) {
+    if (bp.ym === ym && /^\d{4}-\d\d-\d\d$/.test(p.startDate || '')) r = p.startDate;
+    else { var f = firstPlanYm(sid), prev = ymAdd(ym, -1), pbp = bestPlan(sid, prev);
+      /* 예전 방식으로 그 달의 시작일(며칠)을 따로 바꿔 둔 회차는 그 날짜를 그대로 씁니다. */
+      var legacy = bp.ym === ym && (+p.startDay || 1) !== (+pbp.data.startDay || 1);
+      if (f && ym > f && !legacy && pbp.data.billing !== 'month' && (depth || 0) < 60) {
+        var ps = effStart(sid, prev, (depth || 0) + 1), pp = planFor(sid, prev, true); pp.cycleStart = ps;
+        var run = scheduleRun(pp, sid, ps, '');
+        r = run.full ? addDay(run.dates[run.dates.length - 1], 1) : (r > ps ? r : addDay(ps, 28)); } } }
+  CY[key] = r; return r; }
+function cycleEnd(sid, ym) { return effStart(sid, ymAdd(ym, 1)); }
+/* 회차 고르기: 매월 결제 학생은 달을, 회차 결제 학생은 앞 · 뒤 회차를 고릅니다. */
+function cycleNav(st, ym, label, monInput, set) { var pl = planFor(st.id, ym); if (pl.billing === 'month') return field(label, monInput);
+  var f = firstPlanYm(st.id), cur = cycleYmOf(st.id, today());
+  return h('div', { class: 'cycnav' }, h('div', { class: 'lab' }, '회차 (' + pl.count + '회가 끝나면 다음 회차로 이어집니다)'),
+    h('div', { class: 'between' }, h('button', { type: 'button', class: 'btn sm', disabled: !!(f && ym <= f), onclick: function () { set(ymAdd(ym, -1)); } }, '‹ 이전'),
+      h('b', null, cycleRange(st.id, ym) + (ym === cur ? ' · 이번 회차' : '')),
+      h('button', { type: 'button', class: 'btn sm', onclick: function () { set(ymAdd(ym, 1)); } }, '다음 ›')),
+    ym !== cur ? h('button', { type: 'button', class: 'btn sm', onclick: function () { set(cur); } }, '이번 회차로') : null); }
+function cycleMonths(sid, ym) { var a = effStart(sid, ym).slice(0, 7), b = addDay(cycleEnd(sid, ym), -1).slice(0, 7), out = []; for (var m = a; m <= b && out.length < 8; m = ymAdd(m, 1)) out.push(m); return out; }
+/* 회차 이름: 매월 결제는 "12월", 회차 결제는 "12/20 시작 회차" */
+function cycleName(sid, ym) { var pl = planFor(sid, ym); return pl.billing === 'month' ? (+ym.slice(5)) + '월' : dayLabel(pl.cycleStart) + ' 시작 회차'; }
+function cycleRange(sid, ym) { return dayLabel(effStart(sid, ym)) + ' ~ ' + dayLabel(addDay(cycleEnd(sid, ym), -1)); }
 /* 처음 등록한 학생: 첫 스케줄 달보다 앞 달은 회차가 없으므로, 첫 회차 시작일 전이라도 그 첫 회차를 보여 줍니다. (예: 12/21 시작인 새 학생을 12/18에 볼 때 11월 회차로 넘어가지 않게) */
 function firstPlanYm(sid) { var f = ''; S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; var m = k.slice(i + 1); if (!f || m < f) f = m; }); return f; }
-function cycleYmOf(sid, date) { var ym = date.slice(0, 7), f = firstPlanYm(sid); if (f && ym < f) return f;
-  if (date >= planFor(sid, ym).cycleStart) return ym; var prev = ymAdd(ym, -1); return f && prev < f ? ym : prev; }
+function cycleYmOf(sid, date) { var key = 'y' + sid + date; if (CY[key]) return CY[key];
+  var ym = date.slice(0, 7), f = firstPlanYm(sid), r;
+  if (!f) r = date >= effStart(sid, ym) ? ym : ymAdd(ym, -1);
+  else { r = f; for (var i = 0; i < 240 && effStart(sid, ymAdd(r, 1)) <= date; i++) r = ymAdd(r, 1); }
+  CY[key] = r; return r; }
 /* 휴강 · 기타로 표시한 날(보강도 없는 날)은 회차 횟수를 쓰지 않습니다. 달력에는 남기되, 그만큼 뒤 수업일이 더 들어갑니다. */
 function offDay(sid, ds) { var x = getSess(ds, sid); if (!x || x.status !== '사전결석' || x.makeupDate) return false; var mp = markParts(markOf(x)); return !mp.mk && (mp.base === '휴강' || mp.base === '기타'); }
-function scheduleDates(plan, sid, ym) { var out = [], end = cycleEnd(sid, ym), p = plan.cycleStart.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
-  for (var i = 0, skip = 0; i < 62 && out.length - skip < plan.count; i++) { var ds = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); if (ds >= end) break; if (onCycleDay(plan, ds)) { out.push(ds); if (offDay(sid, ds)) skip++; } dt.setDate(dt.getDate() + 1); } return out; }
+function scheduleDates(plan, sid, ym) { return scheduleRun(plan, sid, plan.cycleStart, cycleEnd(sid, ym)).dates; }
 function listLabel(list) { if (!list.length) return '요일 미정';
   var l = [1, 2, 3, 4, 5, 6, 0].map(function (d) { return list.filter(function (x) { return x.d === d; })[0]; }).filter(Boolean);
   return l.map(function (x) { return DOW[x.d] + '(' + x.time + ')'; }).join(', '); }
@@ -312,7 +352,7 @@ function codeUsed(code, selfId) { var hit = false; S.students.forEach(function (
 /* QR로 들어오는 상담 신청 전용 주소: 주소 끝이 #consult 이면 로그인·설치 안내 없이 상담 신청서만 보여 줍니다. */
 function consultMode() { return (location.hash || '') === '#consult'; }
 function route() { var r = (location.hash || '').replace('#', ''); return (isTeacher() ? TEACHER_ROUTES : ADMIN_ROUTES).indexOf(r) >= 0 ? r : 'home'; }
-function render(force) {
+function render(force) { cyClear();
   var ae = document.activeElement;
   if (!force && ae && root.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.type !== 'checkbox') { renderPending = true; return; }
   renderPending = false;
@@ -502,7 +542,7 @@ function viewPending() {
 }
 
 /* ---------- 원장님: 홈 (큰 버튼만 먼저 보이고, 세부 내용은 들어가서 입력) ---------- */
-function go(hash, patch) { if (patch) Object.assign(UI, patch); UI.formErr = ''; UI.delId = ''; if ((location.hash || '') === '#' + hash) { render(true); window.scrollTo(0, 0); } else location.hash = '#' + hash; }
+function go(hash, patch) { UI.planPicked = ''; UI.monthPicked = ''; if (patch) Object.assign(UI, patch); UI.formErr = ''; UI.delId = ''; if ((location.hash || '') === '#' + hash) { render(true); window.scrollTo(0, 0); } else location.hash = '#' + hash; }
 function dueCount() { return studentList().filter(function (st) { return payDue(st.id); }).length; }
 function hubBtn(title, sub, badge, onclick) {
   return h('button', { type: 'button', class: 'hubbtn', onclick: onclick }, h('span', { class: 'hb-t' }, title, badge ? h('span', { class: 'badge' }, badge) : null), sub ? h('span', { class: 'hb-s' }, sub) : null); }
@@ -681,14 +721,15 @@ function payBox(st, ym, label) { var paid = S.tuition.get(ym + '_' + st.id), on 
 /* 수업료 화면에서 회차 시작일 고치기: 그 달 스케줄의 시작일(며칠)을 바꿉니다. 이후 달에도 같은 날짜가 이어집니다. */
 function cycleBox(st, ym) { var pl = planFor(st.id, ym); if (!isAdmin()) return null;
   if (pl.billing === 'month') return h('div', { class: 'payline cyc' }, h('span', { class: 'small' }, '회차 시작일 · 매월 1일 결제 (학생 > 스케줄에서 "회차 기준 결제"로 바꾸면 날짜를 정할 수 있습니다)'));
-  var dt = h('input', { type: 'date', class: 'paydate', value: pl.cycleStart, min: ym + '-01', max: ym + '-' + pad2(dim(ym)), 'aria-label': st.name + ' 회차 시작일', onchange: function () {
-    if (!dt.value || dt.value.slice(0, 7) !== ym) { dt.value = pl.cycleStart; toast((+ym.slice(5)) + '월 안의 날짜로 정해 주세요.'); return; }
+  var dt = h('input', { type: 'date', class: 'paydate', value: pl.cycleStart, 'aria-label': st.name + ' 회차 시작일', onchange: function () {
+    if (!dt.value) { dt.value = pl.cycleStart; return; }
     if (dt.value === pl.cycleStart) return;
-    var bp = bestPlan(st.id, ym), raw = Object.assign({}, bp.data || {}); if (bp.ym !== ym) delete raw.tests;
-    raw.billing = 'cycle'; raw.startDay = +dt.value.slice(8);
-    S.plans.set(st.id + '_' + ym, raw); chain('p' + st.id + '_' + ym, function () { return API.savePlan(st.id, ym, raw); });
+    var f0 = firstPlanYm(st.id); if (f0 && ym > f0 && dt.value <= effStart(st.id, ymAdd(ym, -1))) { dt.value = pl.cycleStart; toast('앞 회차 시작일(' + dayLabel(effStart(st.id, ymAdd(ym, -1))) + ')보다 뒤 날짜로 정해 주세요.'); return; }
+    var bp = bestPlan(st.id, ym), raw = Object.assign({}, bp.data || {}); if (bp.ym !== ym) { delete raw.tests; delete raw.extras; delete raw.leaves; }
+    raw.billing = 'cycle'; raw.startDate = dt.value; if (!raw.startDay) raw.startDay = +dt.value.slice(8);
+    (cyClear(), S.plans).set(st.id + '_' + ym, raw); chain('p' + st.id + '_' + ym, function () { return API.savePlan(st.id, ym, raw); });
     toast(st.name + ' 회차 시작일을 ' + dayLabel(dt.value) + '(으)로 바꿨습니다.'); render(true); } });
-  return h('div', { class: 'payline cyc' }, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '회차 시작일'), dt), h('span', { class: 'small' }, '~ ' + dayLabel(ymdOf(new Date(+cycleEnd(st.id, ym).slice(0, 4), +cycleEnd(st.id, ym).slice(5, 7) - 1, +cycleEnd(st.id, ym).slice(8) - 1))) + '까지')); }
+  return h('div', { class: 'payline cyc' }, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '회차 시작일'), dt), h('span', { class: 'small' }, '~ ' + dayLabel(addDay(cycleEnd(st.id, ym), -1)) + '까지 (' + pl.count + '회가 끝나는 날)')); }
 /* 수업료 결제 여부 표시 (원장만) */
 function paidChip(st) { if (!isAdmin()) return null; var on = isPaid(st.id, cycleYmOf(st.id, today())); return h('span', { class: 'chip paychip' + (on ? ' paid' : ' unpaid') }, on ? '결제' : '미결제'); }
 /* "이번 회차 5 / 8회 (6회차 예정)" : 다음에 할 수업이 몇 회차인지 함께 보여 줍니다. */
@@ -696,7 +737,7 @@ function cycleText(c, pl) { var used = c.done + (c.pending || 0), bits = [];
   bits.push(used >= pl.count ? '회차 완료' : (used + 1) + '회차 예정'); if (c.pending) bits.push('확정 전 ' + c.pending + '회');
   return '이번 회차 ' + c.done + ' / ' + pl.count + '회 (' + bits.join(' · ') + ')'; }
 function dueCell(st) { var d = payDue(st.id); if (!d) return null;
-  return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, (+d.ym.slice(5)) + '월 회차')); }
+  return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, cycleName(st.id, d.ym))); }
 /* ---------- 등록 동의 (수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 수집·이용) ----------
    원장님이 학생에게 '등록 동의 받기'를 켜 두면, 학부모가 앱에서 네 가지를 확인하고 동의해야 자녀 화면이 열립니다.
    문구는 "설정 > 등록 동의서"에서 고칠 수 있습니다. */
@@ -845,7 +886,7 @@ function viewStudent() {
   if (sec === 'agree') return [back].concat(consentAdmin(st));
   if (sec === 'fee') return [back, h('div', { class: 'card' }, h('h2', null, '수업료'),
     h('p', null, (pl.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 · ' + dayLabel(pl.cycleStart) + ' 시작') + ' · 월 ' + pl.count + '회' + (feeItem(pl) ? ' · ' + feeItem(pl).name : '') + (planFee(pl) ? ' · ' + planFee(pl) : '')),
-    h('p', { class: 'small' }, '이번 회차 수업 ' + c.done + ' / ' + pl.count + '회'), payBox(st, cym, (+cym.slice(5)) + '월 회차'), dueCell(st),
+    h('p', { class: 'small' }, '이번 회차 수업 ' + c.done + ' / ' + pl.count + '회'), payBox(st, cym, cycleName(st.id, cym)), dueCell(st),
     h('p', { class: 'small' }, '결제 기준과 횟수는 "스케줄 · 교재"에서 바꿉니다.'))];
   if (sec === 'del') return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생을 삭제할까요?'), h('p', null, '출석·점수·스케줄 기록도 함께 지워지며 되돌릴 수 없습니다.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { API.deleteStudent(st.id).then(function () { S.students.delete(st.id); toast(st.name + ' 학생을 삭제했습니다.'); go('students', { planId: '', stSec: '' }); }, fail); } }, '삭제'),
@@ -1047,7 +1088,7 @@ function exportRows() {
   var rows = [head];
   studentList().forEach(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym)), tu = S.tuition.get(ym + '_' + st.id), paid = !!(tu && tu.paid);
     var ce = cycleEnd(st.id, ym), last = ymdOf(new Date(+ce.slice(0, 4), +ce.slice(5, 7) - 1, +ce.slice(8) - 1)), fee = String(planFee(pl) || ''), num = +fee.replace(/[^0-9]/g, '');
-    rows.push([st.name || '', sch(st), pl.cls ? pl.cls.name : '', pl.courses.map(function (x) { return x.name; }).filter(Boolean).join(', '), daysLabel(pl), pl.billing === 'month' ? '매월 1일' : '회차 기준', (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 회차', pl.cycleStart, last, pl.count, c.done, c.pending || 0, c.late, c.pre, fee, num || '', paid ? '납부' : '미납', paid ? (tu.at || '') : '', st.sPhone ? fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지' : '어머니') : '', st.gPhone ? fmtPhone(st.gPhone) : '']); });
+    rows.push([st.name || '', sch(st), pl.cls ? pl.cls.name : '', pl.courses.map(function (x) { return x.name; }).filter(Boolean).join(', '), daysLabel(pl), pl.billing === 'month' ? '매월 1일' : '회차 기준', pl.billing === 'month' ? (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월' : cycleName(st.id, ym), pl.cycleStart, last, pl.count, c.done, c.pending || 0, c.late, c.pre, fee, num || '', paid ? '납부' : '미납', paid ? (tu.at || '') : '', st.sPhone ? fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지' : '어머니') : '', st.gPhone ? fmtPhone(st.gPhone) : '']); });
   return rows;
 }
 function exportExcel() { if (!isAdmin()) return;
@@ -1062,9 +1103,9 @@ function viewFees() {
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.delId !== 'pushall') { UI.delId = 'pushall'; toast('한 번 더 누르면 대상 ' + dues.length + '명의 학부모에게 알림을 보냅니다.'); return; } UI.delId = ''; sendDuePush(dues); } }, '대상 전체에 보내기'))) : null;
   var xl = isAdmin() ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '엑셀로 내려받기'), h('div', { class: 'small' }, '모든 학생의 이번 회차, 수업료, 납부 여부 · 결제일, 휴대폰 번호를 엑셀 파일 한 장으로 받습니다.')),
     h('button', { type: 'button', class: 'btn sm', onclick: exportExcel }, '엑셀 파일 받기'))) : null;
-  return [xl, h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 다음 달에도 같은 날짜로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
+  return [xl, h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 정해진 횟수가 끝나면 그다음 날부터 다음 회차가 저절로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
     return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (planFee(pl) ? ' · ' + planFee(pl) : ''))),
-      cycleBox(st, ym), payBox(st, ym, (+ym.slice(5)) + '월 회차'), dueCell(st),
+      cycleBox(st, ym), payBox(st, ym, cycleName(st.id, ym)), dueCell(st),
       payDue(st.id) && API.pushSupported ? h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: function () { sendDuePush([st]); } }, '앱 알림 보내기')) : null); }));
 }
 
@@ -1078,7 +1119,7 @@ function viewInbox() {
 
 /* ---------- 수업 달력 (원장님: 날짜를 눌러 보강 지정 / 학부모: 보기 전용) ---------- */
 function calendar(st, ym, onPick) {
-  var plan = planFor(st.id, ym), base = scheduleDates(plan, st.id, ym), baseSet = {}, months = [ym];
+  var plan = planFor(st.id, ym), base = scheduleDates(plan, st.id, ym), baseSet = {}, months = [plan.cycleStart.slice(0, 7)];
   base.forEach(function (d) { baseSet[d] = 1; if (months.indexOf(d.slice(0, 7)) < 0) months.push(d.slice(0, 7)); });
   S.sessions.forEach(function (v) { if (v.sid === st.id && v.status === '사전결석' && v.makeupDate && baseSet[v.date] && months.indexOf(v.makeupDate.slice(0, 7)) < 0) months.push(v.makeupDate.slice(0, 7)); });
   months.sort();
@@ -1092,7 +1133,7 @@ function calendar(st, ym, onPick) {
     for (i = 0; i < first; i++) cells.push(h('div', { class: 'cal-cell empty' }));
     for (i = 1; i <= n; i++) (function (ds) {
       var x = getSess(ds, st.id), moved = movedTo(st.id, ds), mk = isMakeupDate(st.id, ds), isBase = !!baseSet[ds], tags = [];
-      if (ds === plan.cycleStart) tags.push(h('span', { class: 'tag start' }, '시작'));
+      if (ds === (base.length ? base[0] : plan.cycleStart)) tags.push(h('span', { class: 'tag start' }, '시작'));
       if (numOf[ds]) tags.push(h('span', { class: 'tag no' }, numOf[ds] + '회'));
       if (isBase && moved) tags.push(h('span', { class: 'tag moved' }, timeOn(plan, dowOf(ds), ds)), h('span', { class: 'tag mk' }, '→' + (+moved.slice(5, 7)) + '/' + (+moved.slice(8))));
       else if (isBase) tags.push(h('span', { class: 'tag cls' }, timeOn(plan, dowOf(ds), ds)));
@@ -1123,9 +1164,10 @@ function dayRows(dayList) {
 function readDayRows(rows, defTime) { return rows.filter(function (r) { return r.box.checked; }).map(function (r) { return { d: r.d, time: r.time.value || defTime, from: '' }; }); }
 /* ---------- 원장님: 한 학생의 수업 달력과 주간 스케줄 (학생 화면 안에서 씁니다) ---------- */
 function planParts(st) {
+  if (UI.planPicked !== st.id) UI.planMonth = cycleYmOf(st.id, today());
   var ym = UI.planMonth, p = planFor(st.id, ym), own = p.from === ym, def = S.settings.start || '18:00';
-  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.planMonth = mon.value; UI.calSel = ''; Promise.all([loadMonth(mon.value), loadMonth(ymAdd(mon.value, 1))]).then(function () { render(true); }, fail); } });
-  var pick = h('div', { class: 'card' }, field('적용 월', mon));
+  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.planMonth = mon.value; UI.planPicked = st.id; UI.calSel = ''; Promise.all([loadMonth(mon.value), loadMonth(ymAdd(mon.value, 1))]).then(function () { render(true); }, fail); } });
+  var pick = h('div', { class: 'card' }, cycleNav(st, ym, '적용 월', mon, function (v) { UI.planMonth = v; UI.planPicked = st.id; UI.calSel = ''; Promise.all(cycleMonths(st.id, v).map(function (m) { return loadMonth(m); })).then(function () { render(true); }, fail); }));
 
   /* 달력 + 보강 지정 */
   var selDate = UI.calSel, editor = null;
@@ -1195,7 +1237,7 @@ function planParts(st) {
     calendar(st, ym, function (ds) { UI.calSel = UI.calSel === ds ? '' : ds; render(true); }), editor);
 
   /* 주간 스케줄 */
-  var cyc = h('input', { type: 'date', value: p.cycleStart, min: ym + '-01', max: ym + '-' + pad2(dim(ym)), disabled: p.billing === 'month' });
+  var cyc = h('input', { type: 'date', value: p.cycleStart, disabled: p.billing === 'month' });
   var bill = h('select', { onchange: function () { var m = bill.value === 'month'; cyc.disabled = m; if (m) cyc.value = ym + '-01'; } }, [['cycle', '회차 기준 결제 (회차 시작일부터 한 달)'], ['month', '매월 1일 결제 (1일부터 말일까지)']].map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (p.billing === o[0]) e.selected = true; return e; }));
   var rows = p.cls ? null : dayRows(p.dayList);
   var count = h('select', null, [4, 8, 12].map(function (n) { var o = h('option', { value: n }, '월 ' + n + '회' + (n === 8 ? ' (기본)' : '')); if (p.count === n) o.selected = true; return o; }));
@@ -1203,17 +1245,21 @@ function planParts(st) {
   var cs = p.courses.concat([{}, {}, {}]).slice(0, 3);
   var cIn = cs.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses', value: c.name || '', placeholder: '선택 또는 직접 입력' }), b1: h('input', { type: 'text', list: 'dl-books', value: b[0] || '' }), b2: h('input', { type: 'text', list: 'dl-books', value: b[1] || '' }), b3: h('input', { type: 'text', list: 'dl-books', value: b[2] || '' }), pct: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: c.pct == null ? '' : c.pct }) }; });
   function submit(e) { e.preventDefault();
-    var data = { billing: bill.value, dayList: rows ? readDayRows(rows, def) : p.dayList, startDay: bill.value !== 'month' && cyc.value && cyc.value.slice(0, 7) === ym ? +cyc.value.slice(8) : 1, count: +count.value || 8, feeId: feeSel.value, next: (bestPlan(st.id, ym).data || {}).next || undefined,
+    var data = { billing: bill.value, dayList: rows ? readDayRows(rows, def) : p.dayList, startDay: bill.value === 'month' ? 1 : (+(bestPlan(st.id, ymAdd(ym, -1)).data || {}).startDay || +(bestPlan(st.id, ym).data || {}).startDay || (cyc.value ? +cyc.value.slice(8) : 1)), count: +count.value || 8, feeId: feeSel.value, next: (bestPlan(st.id, ym).data || {}).next || undefined,
       courses: cIn.map(function (c) { return { name: c.name.value.trim(), books: [c.b1.value.trim(), c.b2.value.trim(), c.b3.value.trim()].filter(Boolean), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; }) };
-    S.plans.set(st.id + '_' + ym, data);
-    API.savePlan(st.id, ym, data).then(function () { toast(st.name + ' 학생 ' + (+ym.slice(5)) + '월 스케줄을 저장했습니다.'); }, fail); render(true); }
+    /* 이 회차에 따로 넣어 둔 테스트일 · 추가 수업 · 휴원 기간은 그대로 둡니다. */
+    var ownP = S.plans.get(st.id + '_' + ym) || {}; ['tests', 'extras', 'leaves'].forEach(function (k) { if (ownP[k]) data[k] = ownP[k]; });
+    var f1 = firstPlanYm(st.id);
+    if (bill.value !== 'month' && cyc.value && (cyc.value !== p.cycleStart || ownP.startDate || !f1 || ym <= f1)) data.startDate = cyc.value;
+    (cyClear(), S.plans).set(st.id + '_' + ym, data);
+    API.savePlan(st.id, ym, data).then(function () { toast(st.name + ' 학생 스케줄을 저장했습니다.'); }, fail); render(true); }
   /* 지정일부터 수업 요일 변경 */
   var chg = null;
   if (!p.cls && isAdmin()) {
     var cur0 = p.alt, lastDay = ym + '-' + pad2(dim(ym)), minDay = ym + '-02';
     var cFrom = h('input', { type: 'date', value: cur0 ? cur0.from : '', min: minDay, max: lastDay }), cRows = dayRows(cur0 ? cur0.dayList : p.dayList);
-    var saveChg = function (nx, msg) { var raw = Object.assign({}, bestPlan(st.id, ym).data || {}); if (!raw.dayList) raw.dayList = p.dayList; if (!raw.count) raw.count = p.count; if (nx) raw.next = nx; else delete raw.next;
-      S.plans.set(st.id + '_' + ym, raw); API.savePlan(st.id, ym, raw).then(function () { toast(msg); }, fail); render(true); };
+    var saveChg = function (nx, msg) { var raw = Object.assign({}, bestPlan(st.id, ym).data || {}); if (bestPlan(st.id, ym).ym !== ym) { delete raw.startDate; delete raw.tests; delete raw.extras; delete raw.leaves; } if (!raw.dayList) raw.dayList = p.dayList; if (!raw.count) raw.count = p.count; if (nx) raw.next = nx; else delete raw.next;
+      (cyClear(), S.plans).set(st.id + '_' + ym, raw); API.savePlan(st.id, ym, raw).then(function () { toast(msg); }, fail); render(true); };
     chg = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault();
         if (!cFrom.value) { toast('바꿀 날짜를 정해 주세요.'); return; }
         if (cFrom.value < minDay || cFrom.value > lastDay) { toast((+ym.slice(5)) + '월 2일부터 말일 사이의 날짜를 골라 주세요. 다른 달은 위의 "적용 월"을 바꾼 뒤 정합니다.'); return; }
@@ -1419,17 +1465,18 @@ function viewParent() {
   }
   if (!S.students.has(UI.parentId)) UI.parentId = list[0].id;
   if (!admin && UI.payPage && S.students.has(UI.payPage)) return viewPay(S.students.get(UI.payPage));
-  var st = S.students.get(UI.parentId), ym = UI.month, plan = planFor(st.id, ym), per = plan.count;
+  var st = S.students.get(UI.parentId); if (UI.monthPicked !== st.id) UI.month = cycleYmOf(st.id, today());
+  var ym = UI.month, plan = planFor(st.id, ym), per = plan.count;
   var sel = h('select', { onchange: function () { UI.parentId = sel.value; render(true); } }, list.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.school ? ' (' + sch(x) + ')' : '')); if (x.id === st.id) o.selected = true; return o; }));
-  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.month = mon.value; Promise.all([loadMonth(UI.month), loadMonth(ymAdd(UI.month, 1))]).then(function () { render(true); }, fail); } });
+  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.month = mon.value; UI.monthPicked = st.id; Promise.all([loadMonth(UI.month), loadMonth(ymAdd(UI.month, 1))]).then(function () { render(true); }, fail); } });
   var ss = monthSessions(st.id, ym), c = counts(ss), n = 0, tu = S.tuition.get(ym + '_' + st.id);
   var head = h('div', { class: 'card hero' }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')), h('div', { class: 'between herorow' }, LEVEL_NAME[levelOf(st.id, ym)] ? h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, ym)]) : h('span', null, ''), !admin && payDue(st.id) ? h('button', { type: 'button', class: 'btn pri sm', onclick: function () { openPay(st); } }, '결제하기') : null),
     (function () { var sg = stageForParent(st, today()), se = getSess(today(), st.id); if (!se || !se.inAt) return null; return h('div', { class: 'nowrow' }, sg ? h('span', { class: 'chip stage' }, '지금 ' + sg) : null, h('span', { class: 'small' }, '오늘 등원 ' + se.inAt + (se.outAt ? ' · 하원 ' + se.outAt : ''))); })(),
-    h('div', { class: 'row' }, admin ? field('학생 선택 (원장님 미리보기)', sel) : null, field('조회 월', mon)),
+    h('div', { class: 'row' }, admin ? field('학생 선택 (원장님 미리보기)', sel) : null, cycleNav(st, ym, '조회 월', mon, function (v) { UI.month = v; UI.monthPicked = st.id; Promise.all(cycleMonths(st.id, v).map(function (m) { return loadMonth(m); })).then(function () { render(true); }, fail); })),
     h('div', { class: 'meta' }, [plan.cls ? plan.cls.name : '', daysLabel(plan), '수업 2시간' + (S.settings.showSolve ? ' → 문제풀이 60분' : '') + (S.settings.showTest ? ' → 테스트 40분+' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
     h('div', { class: 'meta' }, h('span', null, '회차 시작일 ' + dayLabel(plan.cycleStart))));
   var tiles = h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('span', { class: 'small' }, '이번 회차 수업'), h('b', null, c.done + ' / ' + per + '회'), c.pending ? h('span', { class: 'small' }, '확인 대기 ' + c.pending + '회') : null), h('div', { class: 'tile' }, h('span', { class: 'small' }, '지각'), h('b', null, c.late + '회')), h('div', { class: 'tile' }, h('span', { class: 'small' }, '보강 예정'), h('b', null, Math.max(0, c.pre - c.makeup) + '회')),
-    h('div', { class: 'tile' }, h('span', { class: 'small' }, (+ym.slice(5)) + '월 수업료'), h('b', { style: 'font-size:17px' }, tu && tu.paid ? '납부 확인' : '납부 전')));
+    h('div', { class: 'tile' }, h('span', { class: 'small' }, plan.billing === 'month' ? (+ym.slice(5)) + '월 수업료' : '이 회차 수업료'), h('b', { style: 'font-size:17px' }, tu && tu.paid ? '납부 확인' : '납부 전')));
   var items = ss.map(function (s) { var self = s.kind === '자습', fx = freeExtra(s), counted = s.status !== '사전결석' && !self && !fx; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
     function stage(k, label) { return att ? h('span', { class: 'chip' + (s[k] ? '' : ' off') }, label + (s[k] ? '' : ' 미참석')) : null; }
     var day = S.days.get(s.date) || {}, nt = s.note || {};
@@ -1447,7 +1494,7 @@ function viewParent() {
   ups.forEach(function (u) { var d = u.d; if (seen[d] || d < today() || n >= per) return; n++;
     items.push(h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, n + '회차'), h('b', null, dayLabel(d)), h('span', { class: 'small' }, u.mk ? (makeupTimeOn(st.id, d) || '') + ' 보강' : timeOn(plan, dowOf(d), d) + ' 수업'), h('span', { class: 'chip' + (u.mk ? ' warn' : ' mute') }, u.mk ? '보강 예정' : '예정'), testOn(st.id, d) ? h('span', { class: 'chip test' }, '테스트' + (testOn(st.id, d).name ? ' · ' + testOn(st.id, d).name : '')) : null),
       testOn(st.id, d) && testOn(st.id, d).range ? h('div', { class: 'small' }, '테스트 범위 · ' + testOn(st.id, d).range) : null)); });
-  var sess = h('div', { class: 'card' }, h('h2', null, (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 회차'), items.length ? h('ol', { class: 'sess' }, items) : h('p', { class: 'small' }, '이 회차에 기록된 수업이 없습니다.'),
+  var sess = h('div', { class: 'card' }, h('h2', null, plan.billing === 'month' ? (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 회차' : cycleRange(st.id, ym) + ' 회차'), items.length ? h('ol', { class: 'sess' }, items) : h('p', { class: 'small' }, '이 회차에 기록된 수업이 없습니다.'),
     h('p', { class: 'small' }, '보강은 수업만 해당(문제풀이·테스트 제외). 시작 전 알림만 인정, 시작 후 결석은 출석 간주.'));
   var cs = plan.courses;
   var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var p = x.pct == null ? 0 : x.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
