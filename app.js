@@ -293,6 +293,8 @@ function payButtons(amount) { var t = tossUrl(amount), k = kakaoPayUrl(), acc = 
     h('span', { class: 'small' }, '해당 앱이 설치된 휴대폰에서 열립니다. 보낸 뒤 원장님이 확인하면 "납부 확인"으로 바뀝니다.')); }
 function feeOf(count) { var f = S.settings.fees || {}; return f[count] || ''; }
 /* 과정별 수업료 표(설정에서 미리 입력) → 학생마다 하나를 골라 지정합니다. 지정이 없으면 예전 방식(횟수별 금액)을 씁니다. */
+/* 과정 목록: 설정에서 고친 목록이 있으면 그것을, 없으면 기본 목록을 씁니다. */
+function courseList() { var l = S.settings.courses; return Array.isArray(l) && l.length ? l : (C.COURSES || []); }
 function feeList() { return (S.settings.feeList || []).filter(function (x) { return x && x.name; }); }
 function feeItem(pl) { var id = pl && pl.feeId; if (!id) return null; return feeList().filter(function (x) { return x.id === id; })[0] || null; }
 function planFee(pl) { var it = feeItem(pl); return it ? (it.amount || '') : feeOf(pl ? pl.count : 8); }
@@ -1273,7 +1275,7 @@ function planParts(st) {
       h('p', { class: 'small' }, (p.billing === 'month' ? '달의 1일부터 바꾸려면 이 칸 대신 아래 "' + (+ym.slice(5)) + '월 스케줄"에서 요일을 고쳐 저장하면 됩니다.' : '이 회차 처음부터 바꾸려면 이 칸 대신 아래 "스케줄"에서 요일을 고쳐 저장하면 됩니다.') + ' 이미 기록한 출결은 바뀌지 않습니다.'));
   } else if (p.cls && isAdmin()) chg = h('div', { class: 'card' }, h('h2', null, '지정일부터 수업 요일 변경'), h('p', { class: 'small' }, p.cls.name + ' 소속 학생은 반 스케줄을 따릅니다. 이 학생만 요일을 바꾸려면 학생 정보에서 반을 "반 없음"으로 바꾼 뒤 이곳에서 정해 주세요.'));
   var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 · 과정 · 교재'),
-    h('datalist', { id: 'dl-courses' }, (C.COURSES || []).map(function (x) { return h('option', { value: x }); })),
+    h('datalist', { id: 'dl-courses' }, courseList().map(function (x) { return h('option', { value: x }); })),
     h('datalist', { id: 'dl-books' }, (S.settings.books || []).map(function (x) { return h('option', { value: x }); })),
     h('div', { class: 'note' }, p.billing === 'month' ? (own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.') : (own ? '이 회차(' + cycleRange(st.id, ym) + ') 스케줄이 저장되어 있습니다.' : p.from ? '앞 회차 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 회차(' + cycleRange(st.id, ym) + ')부터 새 스케줄이 적용됩니다.' : '아직 저장된 스케줄이 없습니다.')),
     h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field(p.billing === 'month' ? '월 수업 횟수' : '한 회차 수업 횟수', count), field('수업료 (과정별 수업료 표에서 선택)', feeSel)),
@@ -1561,6 +1563,11 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
+  var ctxt = h('textarea', { rows: '10', placeholder: '과정 이름을 한 줄에 하나씩' }); ctxt.value = courseList().join('\n');
+  var coform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var cl = ctxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ courses: cl }, cl.length ? '과정 목록을 저장했습니다. (' + cl.length + '개)' : '과정 목록을 비워서 기본 목록으로 돌아갑니다.'); } },
+    h('h2', null, '과정 목록'), h('p', { class: 'small' }, '학생 스케줄의 "과정" 칸에서 고르는 목록입니다. 한 줄에 하나씩 적고, 위에서부터 순서대로 보입니다. 이름이 "초"로 시작하면 초등과정, "중"으로 시작하면 중등과정, "고" · 공통수학 · 대수 · 미적분 · 확률 · 기하 · 수능은 고등과정 색으로 표시됩니다. 이미 학생에게 넣어 둔 과정 이름은 바뀌지 않습니다.'),
+    field('과정 이름 (한 줄에 하나)', ctxt), h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '과정 목록 저장'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { ctxt.value = (C.COURSES || []).join('\n'); toast('기본 목록을 불러왔습니다. 저장을 눌러야 적용됩니다.'); } }, '기본 목록 불러오기')));
   /* 수업료 표 (과정별 수업료 미리 입력) */
   var fOld = feeList(), fN = Math.max(fOld.length + 2, 4, UI.feeRows || 0);
   var fRows = []; for (var fi = 0; fi < fN; fi++) { var fo = fOld[fi] || {}; fRows.push({ id: fo.id || '', name: h('input', { type: 'text', value: fo.name || '', placeholder: '예: 중등과정 월 8회', 'aria-label': '과정 이름 ' + (fi + 1) }), amount: h('input', { type: 'text', inputmode: 'numeric', value: fo.amount || '', placeholder: '예: 300000', 'aria-label': '수업료 ' + (fi + 1) }) }); }
@@ -1610,6 +1617,7 @@ function viewSetup() {
     hubBtn('수업료 표', feeList().length ? feeList().length + '개 · ' + feeList().slice(0, 2).map(function (x) { return x.name; }).join(', ') : '과정별 수업료 미리 입력', 0, open('fees')),
     hubBtn('방학 · 휴원 기간', breakList().filter(function (b) { return b.to >= today(); }).length ? breakList().filter(function (b) { return b.to >= today(); }).map(breakLabel).slice(0, 2).join(' · ') : '기간을 정하면 모든 학생이 휴강 처리', 0, open('breaks')),
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
+    hubBtn('과정 목록', courseList().length + '개 · ' + courseList().slice(0, 3).join(', ') + ' …', 0, open('courses')),
     hubBtn('교재 목록', (s.books || []).length + '권', 0, open('books')),
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
     hubBtn('출결 패드', '등원 · 하원 번호 입력 화면', 0, function () { go('pad'); }),
@@ -1619,7 +1627,7 @@ function viewSetup() {
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : bform];
+  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : bform];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.
