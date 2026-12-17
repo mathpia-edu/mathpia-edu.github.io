@@ -948,13 +948,60 @@ function viewInquiries() {
 }
 
 /* ---------- 원장님: 수업료 ---------- */
+/* ---------- 엑셀(.xlsx) 내려받기: 다른 프로그램 없이 이 앱 안에서 파일을 만듭니다 ---------- */
+function xlsxBlob(sheetName, rows, widths) {
+  var enc = new TextEncoder(), crcT = [], n, k, c;
+  for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  function crc(b) { var x = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) x = crcT[(x ^ b[i]) & 255] ^ (x >>> 8); return (x ^ 0xFFFFFFFF) >>> 0; }
+  function esc(v) { return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function col(i) { var t = ''; i++; while (i > 0) { var m = (i - 1) % 26; t = String.fromCharCode(65 + m) + t; i = (i - m - 1) / 26; } return t; }
+  var body = rows.map(function (r, ri) { return '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) { var ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+    if (v == null || v === '') return '';
+    if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + (ri === 0 ? st : ' s="2"') + '><v>' + v + '</v></c>';
+    return '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>'; }).join('') + '</row>'; }).join('');
+  var cols = '<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
+  var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  var files = [
+    ['[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['_rels/.rels', X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', X + '<workbook xmlns="' + NS + '" xmlns:r="' + R + '"><sheets><sheet name="' + esc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', X + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDF2FF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'],
+    ['xl/worksheets/sheet1.xml', X + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + cols + '<sheetData>' + body + '</sheetData></worksheet>']
+  ];
+  var parts = [], cen = [], off = 0;
+  function u16(v) { return [v & 255, (v >>> 8) & 255]; } function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+  files.forEach(function (f) { var nm = enc.encode(f[0]), d = enc.encode(f[1]), cr = crc(d);
+    var lh = new Uint8Array([].concat([0x50, 0x4B, 3, 4], u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(cr), u32(d.length), u32(d.length), u16(nm.length), u16(0)));
+    parts.push(lh, nm, d);
+    cen.push(new Uint8Array([].concat([0x50, 0x4B, 1, 2], u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(cr), u32(d.length), u32(d.length), u16(nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off))), nm);
+    off += lh.length + nm.length + d.length; });
+  var csz = cen.reduce(function (a, b) { return a + b.length; }, 0);
+  var end = new Uint8Array([].concat([0x50, 0x4B, 5, 6], u16(0), u16(0), u16(files.length), u16(files.length), u32(csz), u32(off), u16(0)));
+  return new Blob(parts.concat(cen, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+/* 모든 학생의 이번 회차 · 수업료 · 납부 · 연락처를 한 장으로 */
+function exportRows() {
+  var head = ['이름', '학교', '반', '과정', '수업 요일', '결제 기준', '회차', '회차 시작일', '회차 마지막 날', '월 횟수', '진행 회차', '확인 대기', '지각', '보강 대상', '수업료', '수업료(원)', '납부', '결제일', '학생 휴대폰', '대표 보호자', '대표 휴대폰'];
+  var rows = [head];
+  studentList().forEach(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym)), tu = S.tuition.get(ym + '_' + st.id), paid = !!(tu && tu.paid);
+    var ce = cycleEnd(st.id, ym), last = ymdOf(new Date(+ce.slice(0, 4), +ce.slice(5, 7) - 1, +ce.slice(8) - 1)), fee = String(planFee(pl) || ''), num = +fee.replace(/[^0-9]/g, '');
+    rows.push([st.name || '', sch(st), pl.cls ? pl.cls.name : '', pl.courses.map(function (x) { return x.name; }).filter(Boolean).join(', '), daysLabel(pl), pl.billing === 'month' ? '매월 1일' : '회차 기준', (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 회차', pl.cycleStart, last, pl.count, c.done, c.pending || 0, c.late, c.pre, fee, num || '', paid ? '납부' : '미납', paid ? (tu.at || '') : '', st.sPhone ? fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지' : '어머니') : '', st.gPhone ? fmtPhone(st.gPhone) : '']); });
+  return rows;
+}
+function exportExcel() { if (!isAdmin()) return;
+  try { var rows = exportRows(); saveBlob(xlsxBlob('학생 현황', rows, [10, 10, 10, 18, 22, 10, 14, 12, 13, 8, 9, 9, 6, 9, 12, 11, 7, 12, 15, 11, 15]), '매쓰피아_학생현황_' + today() + '.xlsx');
+    toast('학생 ' + (rows.length - 1) + '명의 엑셀 파일을 내려받았습니다. 연락처가 들어 있으니 보관에 주의해 주세요.'); } catch (e) { toast('엑셀 파일을 만들지 못했습니다.'); }
+}
 function viewFees() {
   var list = studentList(); if (!list.length) return [emptyStudents()];
   list.sort(function (a, b) { return (payDue(a.id) ? 0 : 1) - (payDue(b.id) ? 0 : 1); });
   var dues = list.filter(function (st) { return payDue(st.id); });
   var pushAll = dues.length && API.pushSupported ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '결제 안내 대상 ' + dues.length + '명'), h('div', { class: 'small' }, '학부모 휴대폰으로 결제 안내 알림을 보냅니다. 누를 때마다 한 번씩 갑니다.')),
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.delId !== 'pushall') { UI.delId = 'pushall'; toast('한 번 더 누르면 대상 ' + dues.length + '명의 학부모에게 알림을 보냅니다.'); return; } UI.delId = ''; sendDuePush(dues); } }, '대상 전체에 보내기'))) : null;
-  return [h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 다음 달에도 같은 날짜로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
+  var xl = isAdmin() ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '엑셀로 내려받기'), h('div', { class: 'small' }, '모든 학생의 이번 회차, 수업료, 납부 여부 · 결제일, 휴대폰 번호를 엑셀 파일 한 장으로 받습니다.')),
+    h('button', { type: 'button', class: 'btn sm', onclick: exportExcel }, '엑셀 파일 받기'))) : null;
+  return [xl, h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 다음 달에도 같은 날짜로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
     return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (planFee(pl) ? ' · ' + planFee(pl) : ''))),
       cycleBox(st, ym), payBox(st, ym, (+ym.slice(5)) + '월 회차'), dueCell(st),
       payDue(st.id) && API.pushSupported ? h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: function () { sendDuePush([st]); } }, '앱 알림 보내기')) : null); }));
