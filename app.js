@@ -738,14 +738,12 @@ function cycleText(c, pl) { var used = c.done + (c.pending || 0), bits = [];
   return '이번 회차 ' + c.done + ' / ' + pl.count + '회 (' + bits.join(' · ') + ')'; }
 function dueCell(st) { var d = payDue(st.id); if (!d) return null;
   return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, cycleName(st.id, d.ym))); }
-/* ---------- 등록 동의 (수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 수집·이용) ----------
-   원장님이 학생에게 '등록 동의 받기'를 켜 두면, 학부모가 앱에서 네 가지를 확인하고 동의해야 자녀 화면이 열립니다.
+/* ---------- 등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서) ----------
+   원장님이 학생에게 '등록 동의 받기'를 켜 두면, 학부모가 앱에서 두 가지를 확인하고 동의해야 자녀 화면이 열립니다.
    문구는 "설정 > 등록 동의서"에서 고칠 수 있습니다. */
 var ENROLL_DEFAULT = [
-  { id: 'fee', title: '수강료', body: '아래 수강료와 결제 기준을 확인했습니다.\n· 수강료는 회차(또는 매월 1일) 시작 전에 납부합니다.\n· 한 달 수업 횟수 안에서 보강을 진행하며, 문제풀이와 테스트는 보강 대상이 아닙니다.\n· 결석은 수업 전에 미리 알려 주셔야 보강이 가능하며, 수업 시작 후의 결석은 출석으로 봅니다.' },
-  { id: 'time', title: '수업시간', body: '아래 수업 요일과 시간을 확인했습니다.\n· 하루 수업은 진도수업 2시간, 문제풀이 60분, 테스트 40분 이상으로 진행합니다.\n· 요일이나 시간을 바꿀 때는 미리 학원과 상의합니다.' },
-  { id: 'refund', title: '수강료 반환 기준', body: '「학원의 설립·운영 및 과외교습에 관한 법률 시행령」 제18조 및 별표 4의 교습비등 반환기준에 따릅니다.\n\n1. 학원이 교습을 할 수 없거나 교습 장소를 제공할 수 없게 된 경우: 이미 납부한 교습비를 일할 계산한 금액을 반환합니다.\n\n2. 학습자가 본인의 의사로 수강을 포기한 경우 (교습기간이 1개월 이내일 때)\n· 교습 시작 전: 이미 납부한 교습비 전액\n· 총 교습시간의 1/3 경과 전: 이미 납부한 교습비의 2/3\n· 총 교습시간의 1/2 경과 전: 이미 납부한 교습비의 1/2\n· 총 교습시간의 1/2 경과 후: 반환하지 않음\n\n3. 교습기간이 1개월을 넘는 경우: 반환 사유가 생긴 달의 반환 대상 교습비(위 2번 기준으로 계산한 금액)와 나머지 달의 교습비 전액을 합한 금액을 반환합니다.\n\n반환 사유가 생긴 날부터 5일 이내에 반환합니다.' },
-  { id: 'privacy', title: '개인정보 수집 · 이용 동의', body: '1. 수집 항목: 학생 이름, 학교, 학생 · 보호자 휴대폰 번호, 출결 기록, 수업 · 테스트 기록, 수강료 납부 기록\n2. 이용 목적: 수업 관리, 출결 · 학습 상황 안내, 수강료 안내, 학부모 상담과 연락\n3. 보유 기간: 재원 기간과 퇴원 후 1년 (법령에서 따로 정한 경우 그 기간)\n4. 동의를 거부할 수 있으며, 거부하면 등록과 앱 이용이 어렵습니다.\n\n만 14세 미만 학생의 개인정보는 법정대리인(보호자)이 동의합니다.' }
+  { id: 'refund', title: '수업료 반환 기준표', body: '「학원의 설립·운영 및 과외교습에 관한 법률 시행령」 제18조 및 별표 4의 교습비등 반환기준에 따릅니다.\n\n1. 학원이 교습을 할 수 없거나 교습 장소를 제공할 수 없게 된 경우: 이미 납부한 교습비를 일할 계산한 금액을 반환합니다.\n\n2. 학습자가 본인의 의사로 수강을 포기한 경우 (교습기간이 1개월 이내일 때)\n· 교습 시작 전: 이미 납부한 교습비 전액\n· 총 교습시간의 1/3 경과 전: 이미 납부한 교습비의 2/3\n· 총 교습시간의 1/2 경과 전: 이미 납부한 교습비의 1/2\n· 총 교습시간의 1/2 경과 후: 반환하지 않음\n\n3. 교습기간이 1개월을 넘는 경우: 반환 사유가 생긴 달의 반환 대상 교습비(위 2번 기준으로 계산한 금액)와 나머지 달의 교습비 전액을 합한 금액을 반환합니다.\n\n반환 사유가 생긴 날부터 5일 이내에 반환합니다.' },
+  { id: 'privacy', title: '개인정보 활용 동의서', body: '1. 수집 항목: 학생 이름, 학교, 학생 · 보호자 휴대폰 번호, 출결 기록, 수업 · 테스트 기록, 수강료 납부 기록\n2. 이용 목적: 수업 관리, 출결 · 학습 상황 안내, 수강료 안내, 학부모 상담과 연락\n3. 보유 기간: 재원 기간과 퇴원 후 1년 (법령에서 따로 정한 경우 그 기간)\n4. 동의를 거부할 수 있으며, 거부하면 등록과 앱 이용이 어렵습니다.\n\n만 14세 미만 학생의 개인정보는 법정대리인(보호자)이 동의합니다.' }
 ];
 function enrollDocs() { var saved = S.settings.enrollDocs || {}; return ENROLL_DEFAULT.map(function (d) { return { id: d.id, title: d.title, body: typeof saved[d.id] === 'string' && saved[d.id].trim() ? saved[d.id] : d.body }; }); }
 function consentOf(sid) { var l = (S.consents || []).filter(function (c) { return c.sid === sid; }); l.sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); }); return l[0] || null; }
@@ -767,7 +765,7 @@ function consentCard(st, preview) {
     API.saveConsent(st.id, rec).then(function () { UI.busy = false; S.consents = (S.consents || []).concat([{ sid: st.id, who: rec.who, items: rec.items, snapshot: rec.snapshot, at: new Date().toISOString() }]); toast(st.name + ' 학생 등록이 완료되었습니다.'); render(true); }, function (x) { UI.busy = false; fail(x); });
   }
   return h('form', { class: 'card consent', onsubmit: submit }, h('h2', null, st.name + ' 학생 등록 동의'),
-    h('div', { class: 'note' }, '아래 네 가지를 확인하고 동의해 주셔야 등록이 완료됩니다. 동의 전에는 수업 내용 화면이 열리지 않습니다.'),
+    h('div', { class: 'note' }, '아래 두 가지(수업료 반환 기준표, 개인정보 활용 동의서)를 확인하고 동의해 주셔야 등록이 완료됩니다. 동의 전에는 수업 내용 화면이 열리지 않습니다.'),
     docs.map(function (d) { var box = h('input', { type: 'checkbox', disabled: preview ? 'disabled' : null }); boxes[d.id] = box; var facts = enrollFacts(st, d.id);
       return h('div', { class: 'doc' }, h('h3', null, d.title), facts.length ? h('ul', { class: 'facts' }, facts.map(function (t) { return h('li', null, t); })) : null, h('div', { class: 'docbody' }, d.body),
         h('label', { class: 'chk agree' }, box, '"' + d.title + '" 내용을 확인했고 동의합니다.')); }),
@@ -784,9 +782,9 @@ function consentAdmin(st) { /* 원장님: 등록 동의 요청 · 상태 · 기�
       !c && st.consentReq && !linked ? h('div', { class: 'note' }, '아직 연결된 학부모 계정이 없습니다. 학부모가 앱에서 가입 신청을 하면 "신청함"에서 승인하고 이 학생과 연결해 주세요.') : null,
       h('div', { class: 'row' },
         c ? null : h('button', { type: 'button', class: 'btn' + (st.consentReq ? '' : ' pri'), onclick: function () { setReq(!st.consentReq); } }, st.consentReq ? '동의 받기 끄기' : '등록 동의 받기 켜기'),
-        !c && st.consentReq && linked && API.sendPush ? h('button', { type: 'button', class: 'btn pri', onclick: function () { API.sendPush({ title: C.APP_NAME + ' 등록 동의 안내', body: st.name + ' 학생 등록을 위해 앱에서 수강료 · 수업시간 · 반환 기준 · 개인정보 동의를 확인해 주세요.', student_ids: [st.id] }).then(function (r) { pushResult(r, '등록 동의 안내'); }, fail); } }, '동의 요청 알림 보내기') : null,
+        !c && st.consentReq && linked && API.sendPush ? h('button', { type: 'button', class: 'btn pri', onclick: function () { API.sendPush({ title: C.APP_NAME + ' 등록 동의 안내', body: st.name + ' 학생 등록을 위해 앱에서 수업료 반환 기준표와 개인정보 활용 동의서를 확인해 주세요.', student_ids: [st.id] }).then(function (r) { pushResult(r, '등록 동의 안내'); }, fail); } }, '동의 요청 알림 보내기') : null,
         c ? h('button', { type: 'button', class: 'btn', onclick: function () { if (UI.delId !== 'cons' + st.id) { UI.delId = 'cons' + st.id; toast('한 번 더 누르면 동의 기록을 지우고 다시 받습니다.'); return; } UI.delId = ''; API.deleteConsents(st.id).then(function () { S.consents = (S.consents || []).filter(function (x) { return x.sid !== st.id; }); var d = Object.assign({}, st, { consentReq: true }); return API.saveStudent(st.id, d).then(function () { S.students.set(st.id, d); toast('동의 기록을 지웠습니다. 학부모가 다시 동의해야 합니다.'); render(true); }); }, fail); } }, '동의 다시 받기 (내용이 바뀐 경우)') : null),
-      h('p', { class: 'small' }, '동의서 문구는 "설정 > 등록 동의서"에서 고칩니다. 수강료와 수업시간은 이 학생의 스케줄에서 자동으로 들어가므로, 동의를 받기 전에 "스케줄 · 교재"를 먼저 저장해 주세요.')),
+      h('p', { class: 'small' }, '동의서 문구는 "설정 > 등록 동의서"에서 고칩니다.')),
     c ? h('div', { class: 'card' }, h('h2', null, '동의한 내용 (' + dayLabel(kstDate(c.at)) + ')'), (c.snapshot || []).map(function (d) { return h('div', { class: 'doc' }, h('h3', null, d.title), (d.facts || []).length ? h('ul', { class: 'facts' }, d.facts.map(function (t) { return h('li', null, t); })) : null, h('div', { class: 'docbody' }, d.body || '')); }))
       : consentCard(st, true)];
 }
@@ -819,7 +817,7 @@ function studentForm(ed) {
     field('이름', name), field('학교', school), field('학생 휴대폰 번호', sp),
     h('div', { class: 'row' }, field('대표 휴대폰 번호', gp), field('대표 번호 주인', rel)),
     h('div', { class: 'row' }, field('출결번호 4자리', code), field('반', klass)),
-    h('label', { class: 'chk' }, creq, '등록 동의 받기 (학부모가 앱에서 수강료 · 수업시간 · 반환 기준 · 개인정보에 동의해야 등록 완료)'),
+    h('label', { class: 'chk' }, creq, '등록 동의 받기 (학부모가 앱에서 수업료 반환 기준표 · 개인정보 활용 동의서에 동의해야 등록 완료)'),
     teachers().length ? field('담당 선생님 (반이 없는 학생용 · 반 학생은 반의 담당을 따릅니다)', tsel) : null,
     h('p', { class: 'small' }, '출결번호는 학생 휴대폰 끝 4자리가 기본입니다. 다른 학생과 겹치면 직접 지정해 주세요. 반을 고르면 반의 수업 요일·시각을 따릅니다.'),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, ed ? '저장' : '학생 등록'), !ed ? h('button', { type: 'button', class: 'btn', onclick: function () { UI.addStudent = false; UI.formErr = ''; render(true); } }, '취소') : null));
@@ -1389,7 +1387,7 @@ function viewConsults() {
       UI.consOpen === c.id ? consultRecord(c) : null,
       (c.record || {}).studentId && S.students.get(c.record.studentId) ? h('p', { class: 'small' }, '학생으로 등록됨: ' + S.students.get(c.record.studentId).name + (needConsent(S.students.get(c.record.studentId)) ? ' · 학부모 등록 동의 대기 중' : consentOf(c.record.studentId) ? ' · 등록 동의 완료' : ''))
         : h('div', null, h('button', { type: 'button', class: 'btn pri', onclick: function () { UI.prefill = { name: c.name, gPhone: c.phone, school: (c.record || {}).school || '', consultId: c.id }; UI.formErr = ''; go('students', { addStudent: true }); } }, '학생으로 등록'),
-          h('p', { class: 'small' }, '등록하면 학부모가 앱에서 수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 동의를 해야 등록이 완료됩니다.')),
+          h('p', { class: 'small' }, '등록하면 학부모가 앱에서 수업료 반환 기준표 · 개인정보 활용 동의서에 동의해야 등록이 완료됩니다.')),
       h('div', { class: 'row' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!c.done, onchange: function (e) { c.done = e.target.checked; API.consultUpdate(c.id, { done: c.done }).then(function () { render(true); }, fail); } }), '처리 완료'),
         UI.delId === c.id ? h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; API.consultDelete(c.id).then(function () { S.consults = S.consults.filter(function (x) { return x.id !== c.id; }); render(true); }, fail); } }, '삭제 확인'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = ''; render(true); } }, '취소'))
           : h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.delId = c.id; render(true); } }, '삭제')));
@@ -1575,7 +1573,7 @@ function viewSetup() {
     h('p', { class: 'small' }, '이미 학생에게 지정한 수업료의 금액을 여기서 바꾸면, 그 학생들의 화면에도 바뀐 금액이 나옵니다.'));
   var eDocs = enrollDocs(), eIn = eDocs.map(function (d) { var t = h('textarea', { rows: 8, 'aria-label': d.title + ' 문구' }); t.value = d.body; return { id: d.id, title: d.title, el: t }; });
   var enrollForm = h('form', { class: 'card consrec', onsubmit: function (e) { e.preventDefault(); var o = {}; eIn.forEach(function (x) { var def = ENROLL_DEFAULT.filter(function (d) { return d.id === x.id; })[0]; if (x.el.value.trim() && x.el.value.trim() !== def.body) o[x.id] = x.el.value.trim(); }); saveSettings({ enrollDocs: o }, '등록 동의서 문구를 저장했습니다.'); } },
-    h('h2', null, '등록 동의서'), h('p', { class: 'small' }, '학부모가 등록할 때 확인하고 동의하는 네 가지 문구입니다. 수강료 금액과 수업 요일 · 시간은 학생의 스케줄에서 자동으로 들어갑니다. 칸을 비우고 저장하면 기본 문구로 돌아갑니다.'),
+    h('h2', null, '등록 동의서'), h('p', { class: 'small' }, '학부모가 등록할 때 확인하고 동의하는 두 가지 문구(수업료 반환 기준표, 개인정보 활용 동의서)입니다. 칸을 비우고 저장하면 기본 문구로 돌아갑니다.'),
     h('div', { class: 'note' }, '수강료 반환 기준과 개인정보 동의 문구는 기본 예시입니다. 학원에 게시한 내용, 교육청 안내와 맞는지 확인한 뒤 써 주세요.'),
     eIn.map(function (x) { return field(x.title, x.el); }),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '등록 동의서 저장')),
@@ -1608,7 +1606,7 @@ function viewSetup() {
   function open(k) { return function () { UI.setSec = k; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
   if (!sec) return [h('div', { class: 'hub' },
     hubBtn('기본 설정', '시작 시각, 지각 기준, 보강 요일, 입금계좌, 알림', 0, open('base')),
-    hubBtn('등록 동의서', '수강료 · 수업시간 · 반환 기준 · 개인정보 동의 문구', 0, open('enroll')),
+    hubBtn('등록 동의서', '수업료 반환 기준표 · 개인정보 활용 동의서 문구', 0, open('enroll')),
     hubBtn('수업료 표', feeList().length ? feeList().length + '개 · ' + feeList().slice(0, 2).map(function (x) { return x.name; }).join(', ') : '과정별 수업료 미리 입력', 0, open('fees')),
     hubBtn('방학 · 휴원 기간', breakList().filter(function (b) { return b.to >= today(); }).length ? breakList().filter(function (b) { return b.to >= today(); }).map(breakLabel).slice(0, 2).join(' · ') : '기간을 정하면 모든 학생이 휴강 처리', 0, open('breaks')),
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
