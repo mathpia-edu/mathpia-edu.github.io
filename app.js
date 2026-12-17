@@ -183,7 +183,24 @@ function breakList() { return (S.settings.breaks || []).filter(function (b) { re
 function breakOn(ds) { var l = breakList(); for (var i = 0; i < l.length; i++) if (ds >= l[i].from && ds <= l[i].to) return l[i]; return null; }
 function breakName(b) { return String((b && b.name) || '').trim() || '방학'; }
 function breakLabel(b) { return breakName(b) + ' ' + dayLabel(b.from) + (b.to !== b.from ? ' ~ ' + dayLabel(b.to) : ''); }
-function onDay(plan, ds) { if (plan.sid && extraOn(plan.sid, ds)) return true; return !breakOn(ds) && onDayRaw(plan, ds); }
+/* 학생별 휴원(휴가) 기간: 학생의 월 스케줄 안에 leaves: [{ from, to, name }]로 저장합니다. 그 학생만 그 기간 수업일 · 회차에서 빠집니다. */
+function leaveList(sid) { var a = []; S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; (v.leaves || []).forEach(function (b) { if (b && /^\d{4}-\d\d-\d\d$/.test(b.from || '') && /^\d{4}-\d\d-\d\d$/.test(b.to || '') && b.from <= b.to) a.push(b); }); }); a.sort(function (x, y) { return x.from < y.from ? -1 : 1; }); return a; }
+function leaveOn(sid, ds) { var l = leaveList(sid); for (var i = 0; i < l.length; i++) if (ds >= l[i].from && ds <= l[i].to) return l[i]; return null; }
+function leaveName(b) { return String((b && b.name) || '').trim() || '휴원'; }
+function leaveLabel(b) { return leaveName(b) + ' ' + dayLabel(b.from) + (b.to !== b.from ? ' ~ ' + dayLabel(b.to) : ''); }
+function setLeave(sid, b, add) {
+  S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid || !(v.leaves || []).some(function (t) { return t.from === b.from && t.to === b.to; })) return;
+    var n = Object.assign({}, v, { leaves: v.leaves.filter(function (t) { return !(t.from === b.from && t.to === b.to); }) }), m = k.slice(i + 1); S.plans.set(k, n); chain('p' + k, function () { return API.savePlan(sid, m, n); }); });
+  if (!add) return;
+  var ym = b.from.slice(0, 7), key = sid + '_' + ym, cur = S.plans.get(key);
+  if (!cur) { cur = Object.assign({}, bestPlan(sid, ym).data); delete cur.tests; delete cur.extras; delete cur.leaves; }
+  var next = Object.assign({}, cur, { leaves: (cur.leaves || []).concat([{ from: b.from, to: b.to, name: b.name || '휴원' }]) });
+  S.plans.set(key, next); chain('p' + key, function () { return API.savePlan(sid, ym, next); });
+}
+/* 그 학생이 쉬는 날인지: 학생 휴원 기간이 먼저, 없으면 학원 방학 기간 */
+function offOn(sid, ds) { return (sid && leaveOn(sid, ds)) || breakOn(ds); }
+function offName(b) { return breakList().indexOf(b) >= 0 ? breakName(b) : leaveName(b); }
+function onDay(plan, ds) { if (plan.sid && extraOn(plan.sid, ds)) return true; return !offOn(plan.sid, ds) && onDayRaw(plan, ds); }
 /* 회차에 들어가는 수업일인지: 회차에 넣지 않는 추가 수업(보충)은 빠집니다. */
 function onCycleDay(plan, ds) { var ex = plan.sid ? extraOn(plan.sid, ds) : null; return ex ? !ex.free : onDay(plan, ds); }
 // 회차 기간: 회차 시작일부터 다음 달 회차 시작일 전날까지
@@ -788,6 +805,7 @@ function viewStudent() {
       hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }),
       hubBtn('수업 달력', '보강 · 테스트일 지정', 0, open('cal')),
       hubBtn('스케줄 · 교재', '요일, 시각, 과정, 진도율', 0, open('plan')),
+      hubBtn('휴원 기간', leaveList(st.id).filter(function (b) { return b.to >= today(); }).length ? leaveList(st.id).filter(function (b) { return b.to >= today(); }).map(leaveLabel).slice(0, 2).join(' · ') : '휴가 · 일정 기간 쉬는 날 지정', 0, open('leave')),
       hubBtn('요일 변경', pl.alt ? (+pl.alt.from.slice(5, 7)) + '/' + (+pl.alt.from.slice(8)) + '부터 ' + listLabel(pl.alt.dayList) : '지정한 날짜부터 수업 요일 바꾸기', 0, open('chg')),
       hubBtn('수업료', isPaid(st.id, cym) ? '이번 회차 납부 확인' : '이번 회차 미납', payDue(st.id) ? 1 : 0, open('fee')),
       hubBtn('등록 동의', consentOf(st.id) ? '동의 완료 · ' + dayLabel(kstDate(consentOf(st.id).at)) : st.consentReq ? '동의 대기 중' : '받지 않음', needConsent(st) ? 1 : 0, open('agree')),
@@ -795,9 +813,25 @@ function viewStudent() {
       hubBtn('학부모 화면', '학부모에게 보이는 모습', 0, function () { go('parent', { parentId: st.id, month: today().slice(0, 7), fromStudent: true }); }),
       hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')),
       hubBtn('학생 삭제', '', 0, open('del')))];
-  var back = backBar(st.name, open(''), ({ cal: '수업 달력', plan: '스케줄 · 교재', chg: '요일 변경', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '학생 삭제', report: '월말 종합 의견' })[sec]);
+  var back = backBar(st.name, open(''), ({ cal: '수업 달력', plan: '스케줄 · 교재', chg: '요일 변경', leave: '휴원 기간', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '학생 삭제', report: '월말 종합 의견' })[sec]);
   if (sec === 'report') return [back, reportForm(st)];
   if (sec === 'info') return [back, studentForm(st)];
+  if (sec === 'leave') { var lvName = h('input', { type: 'text', maxlength: '12', placeholder: '예: 가족 여행, 휴가, 휴원' }), lvFrom = h('input', { type: 'date' }), lvTo = h('input', { type: 'date' }), lvs = leaveList(st.id);
+    var lvDays = function (a, b) { var x = a.split('-'), y = b.split('-'); return Math.round((new Date(+y[0], +y[1] - 1, +y[2]) - new Date(+x[0], +x[1] - 1, +x[2])) / 86400000) + 1; };
+    return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생 휴원 기간'),
+      h('p', { class: 'small' }, '이 학생만 쉬는 기간입니다. 그 기간은 수업일과 회차에서 빠지고, 끝난 뒤 첫 수업일부터 회차가 이어집니다. 학부모 달력에도 표시됩니다. 모든 학생이 함께 쉬는 방학은 "설정 > 방학 · 휴원 기간"에서 넣습니다.'),
+      lvs.length ? h('ul', { class: 'list brklist' }, lvs.map(function (b) { return h('li', null, h('div', { class: 'between' }, h('span', null, h('b', null, leaveName(b)), ' ' + dayLabel(b.from) + ' ~ ' + dayLabel(b.to) + ' · ' + lvDays(b.from, b.to) + '일' + (b.to < today() ? ' (지남)' : '')),
+        h('button', { type: 'button', class: 'btn sm', onclick: function () { setLeave(st.id, b, false); toast(leaveName(b) + ' 기간을 지웠습니다. 수업일이 원래대로 돌아갑니다.'); render(true); } }, '지우기'))); })) : h('p', { class: 'small' }, '정해 둔 휴원 기간이 없습니다.'),
+      h('form', { class: 'editor', onsubmit: function (e) { e.preventDefault();
+          if (!lvFrom.value || !lvTo.value) { toast('시작일과 마지막 날을 정해 주세요.'); return; }
+          if (lvTo.value < lvFrom.value) { toast('마지막 날이 시작일보다 앞입니다.'); return; }
+          if (lvDays(lvFrom.value, lvTo.value) > 92) { toast('한 번에 92일(약 3개월)까지 넣을 수 있습니다.'); return; }
+          if (leaveList(st.id).some(function (x) { return x.from === lvFrom.value && x.to === lvTo.value; })) { toast('같은 기간이 이미 있습니다.'); return; }
+          var nb = { from: lvFrom.value, to: lvTo.value, name: lvName.value.trim() || '휴원' }; setLeave(st.id, nb, true);
+          loadMonth(nb.to.slice(0, 7)).catch(function () {}); toast(st.name + ' 학생 ' + leaveLabel(nb) + ' 기간을 넣었습니다.'); render(true); } },
+        h('h3', null, '기간 추가'), h('div', { class: 'row' }, field('이름', lvName), field('시작일', lvFrom), field('마지막 날 (이날까지 쉼)', lvTo)),
+        h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '기간 추가'))),
+      h('p', { class: 'small' }, '이미 출석 기록이 있는 날은 기록이 그대로 남습니다. 휴원 때문에 다음 회차 시작일 전까지 정해진 횟수가 다 들어가지 않으면, 수업 달력에 몇 회가 남는지 안내가 나옵니다. 그때는 수업료 화면에서 다음 회차 시작일을 늦추면 됩니다.'))]; }
   if (sec === 'agree') return [back].concat(consentAdmin(st));
   if (sec === 'fee') return [back, h('div', { class: 'card' }, h('h2', null, '수업료'),
     h('p', null, (pl.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 · ' + dayLabel(pl.cycleStart) + ' 시작') + ' · 월 ' + pl.count + '회' + (feeItem(pl) ? ' · ' + feeItem(pl).name : '') + (planFee(pl) ? ' · ' + planFee(pl) : '')),
@@ -1040,8 +1074,8 @@ function calendar(st, ym, onPick) {
   months.sort();
   /* 몇 회차 수업인지: 보강으로 옮긴 수업은 보강일에 번호를 붙입니다. */
   var numOf = {}; base.filter(function (d) { var x = getSess(d, st.id); return !(x && x.status === '사전결석' && !x.makeupDate); }).map(function (d) { return movedTo(st.id, d) || d; }).sort().forEach(function (d, i) { numOf[d] = i + 1; });
-  var cEnd = cycleEnd(st.id, ym), hits = breakList().filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }), bnote = null;
-  if (hits.length) bnote = h('p', { class: 'small brknote' }, hits.map(breakLabel).join(' · ') + ' 기간은 수업이 없고, 끝난 뒤 이어서 수업합니다.' +
+  var cEnd = cycleEnd(st.id, ym), hits = breakList().filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(breakLabel).concat(leaveList(st.id).filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(leaveLabel)), bnote = null;
+  if (hits.length) bnote = h('p', { class: 'small brknote' }, hits.join(' · ') + ' 기간은 수업이 없고, 끝난 뒤 이어서 수업합니다.' +
     (isAdmin() && base.length < plan.count ? ' 이 기간 때문에 다음 회차 시작일 전까지 ' + plan.count + '회 중 ' + base.length + '회만 들어갑니다. 남은 ' + (plan.count - base.length) + '회는 스케줄에서 다음 달 회차 시작일을 늦추거나 보강일로 잡아 주세요.' : ''));
   return h('div', { class: 'cals' }, [bnote].concat(months.map(function (m) {
     var first = dowOf(m + '-01'), n = dim(m), cells = [], i;
@@ -1058,7 +1092,7 @@ function calendar(st, ym, onPick) {
       if (x && (x.status === '출석' || x.status === '지각' || x.status === '당일결석')) tags.push(h('span', { class: 'tag ' + (x.status === '출석' ? 'ok' : 'late') }, x.kind === '자습' ? '자습' : statLabel(x) + (x.confirmed ? '' : '(대기)')));
       else if (x && x.status === '사전결석' && markOf(x) === '휴강보강') { tags.push(h('span', { class: 'tag off' }, '휴강')); if (!x.makeupDate) tags.push(h('span', { class: 'tag mk' }, '보강 예정')); }
       else if (x && x.status === '사전결석' && !x.makeupDate) tags.push(h('span', { class: 'tag off' }, statLabel(x)));
-      var bk = breakOn(ds); if (bk && !mk && !exd && !(x && x.status)) tags.push(h('span', { class: 'tag brk' }, breakName(bk).slice(0, 5)));
+      var bk = offOn(st.id, ds); if (bk && !mk && !exd && !(x && x.status)) tags.push(h('span', { class: 'tag brk' }, offName(bk).slice(0, 5)));
       var cls = 'cal-cell' + (isBase || mk || exd || testOn(st.id, ds) ? ' on' : '') + (bk ? ' brk' : '') + (ds === today() ? ' today' : '') + (UI.calSel === ds && onPick ? ' sel' : '');
       var kids = [h('span', { class: 'num' }, +ds.slice(8))].concat(tags);
       cells.push(onPick ? h('button', { type: 'button', class: cls, 'aria-label': dayLabel(ds), onclick: function () { onPick(ds); } }, kids) : h('div', { class: cls }, kids));
@@ -1106,7 +1140,7 @@ function planParts(st) {
         if (status === '사전결석') { pt.lesson = false; pt.solve = false; pt.test = false; if (mark === '휴강' || mark === '기타') pt.makeupDate = ''; }
         if (status !== '사전결석') { pt.confirmed = true; pt.confirmedAt = new Date().toISOString(); }
         patchSess(selDate, st.id, pt); toast(dayLabel(selDate) + ' · ' + lab + '(으)로 저장했습니다.'); render(true); };
-      parts.unshift(h('div', { class: 'editor daystat' }, h('h3', null, dayLabel(selDate) + ' 수업 상태' + (curLab ? ' · 지금: ' + curLab : base ? ' · 기록 없음' : breakOn(selDate) ? ' · ' + breakName(breakOn(selDate)) + ' 기간' : ' · 수업일 아님')),
+      parts.unshift(h('div', { class: 'editor daystat' }, h('h3', null, dayLabel(selDate) + ' 수업 상태' + (curLab ? ' · 지금: ' + curLab : base ? ' · 기록 없음' : offOn(st.id, selDate) ? ' · ' + offName(offOn(st.id, selDate)) + ' 기간' : ' · 수업일 아님')),
         h('div', { class: 'row' }, field('등원 시각', inT), field('하원 시각', outT), field('사유 · 메모', memo)),
         h('div', { class: 'seg marks', role: 'group', 'aria-label': '수업 상태' }, DAY_MARKS.map(function (m) { var cm = cur.status === '사전결석' ? markOf(cur) : '', pair = m[2] === '휴강' || m[2] === '보강예정', other = m[2] === '휴강' ? '보강예정' : '휴강';
           var on = cur.status === m[1] && (markOf(cur) === m[2] || (pair && cm === '휴강보강')) && (m[1] !== '사전결석' || !!m[2]);
@@ -1133,7 +1167,7 @@ function planParts(st) {
           moved ? h('button', { type: 'button', class: 'btn', onclick: function () { patchSess(selDate, st.id, { status: '', reason: '', makeupDate: '', lesson: null, solve: null, test: null }); toast('원래 수업일로 되돌렸습니다.'); render(true); } }, '원래대로') : null)));
     } else parts.push(h('p', { class: 'small' }, dayLabel(selDate) + ' 은(는) 수업일이 아니어서 보강으로 옮기기는 나오지 않습니다.'));
     var exCur = extraOn(st.id, selDate);
-    if (isAdmin() && (exCur || (!onDayRaw(p, selDate) || breakOn(selDate)) && !isMakeupDate(st.id, selDate))) {
+    if (isAdmin() && (exCur || (!onDayRaw(p, selDate) || offOn(st.id, selDate)) && !isMakeupDate(st.id, selDate))) {
       var exT = h('input', { type: 'time', value: exCur ? (exCur.time || p.start) : p.start, 'aria-label': '추가 수업 시작 시각' }), exIn = h('input', { type: 'checkbox', checked: exCur ? !exCur.free : false });
       parts.splice(1, 0, h('form', { class: 'editor exbox', onsubmit: function (e) { e.preventDefault(); setExtra(st.id, selDate.slice(0, 7), selDate, { time: exT.value || p.start, free: !exIn.checked });
           toast(dayLabel(selDate) + ' ' + (exT.value || p.start) + ' 추가 수업을 ' + (exCur ? '저장했습니다.' : '넣었습니다.') + (exIn.checked ? ' (회차에 포함)' : ' (회차에 넣지 않는 보충)')); render(true); } },
