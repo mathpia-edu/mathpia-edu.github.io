@@ -175,7 +175,10 @@ function breakLabel(b) { return breakName(b) + ' ' + dayLabel(b.from) + (b.to !=
 function onDay(plan, ds) { return !breakOn(ds) && onDayRaw(plan, ds); }
 // 회차 기간: 회차 시작일부터 다음 달 회차 시작일 전날까지
 function cycleEnd(sid, ym) { return planFor(sid, ymAdd(ym, 1)).cycleStart; }
-function cycleYmOf(sid, date) { var ym = date.slice(0, 7); return date < planFor(sid, ym).cycleStart ? ymAdd(ym, -1) : ym; }
+/* 처음 등록한 학생: 첫 스케줄 달보다 앞 달은 회차가 없으므로, 첫 회차 시작일 전이라도 그 첫 회차를 보여 줍니다. (예: 12/21 시작인 새 학생을 12/18에 볼 때 11월 회차로 넘어가지 않게) */
+function firstPlanYm(sid) { var f = ''; S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; var m = k.slice(i + 1); if (!f || m < f) f = m; }); return f; }
+function cycleYmOf(sid, date) { var ym = date.slice(0, 7), f = firstPlanYm(sid); if (f && ym < f) return f;
+  if (date >= planFor(sid, ym).cycleStart) return ym; var prev = ymAdd(ym, -1); return f && prev < f ? ym : prev; }
 function scheduleDates(plan, sid, ym) { var out = [], end = cycleEnd(sid, ym), p = plan.cycleStart.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
   for (var i = 0; i < 62 && out.length < plan.count; i++) { var ds = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); if (ds >= end) break; if (onDay(plan, ds)) out.push(ds); dt.setDate(dt.getDate() + 1); } return out; }
 function listLabel(list) { if (!list.length) return '요일 미정';
