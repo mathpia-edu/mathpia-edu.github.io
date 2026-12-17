@@ -251,6 +251,8 @@ function viewPay(st) { var d = payDue(st.id), ym = d ? d.ym : cycleYmOf(st.id, t
 function codeUsed(code, selfId) { var hit = false; S.students.forEach(function (v, id) { if (id !== selfId && v.code === code) hit = true; }); return hit; }
 
 /* ---------- 화면 뼈대 ---------- */
+/* QR로 들어오는 상담 신청 전용 주소: 주소 끝이 #consult 이면 로그인·설치 안내 없이 상담 신청서만 보여 줍니다. */
+function consultMode() { return (location.hash || '') === '#consult'; }
 function route() { var r = (location.hash || '').replace('#', ''); return (isTeacher() ? TEACHER_ROUTES : ADMIN_ROUTES).indexOf(r) >= 0 ? r : 'home'; }
 function render(force) {
   var ae = document.activeElement;
@@ -291,10 +293,12 @@ function render(force) {
     else if (r === 'pad') bar = backBar('설정', function () { go('setup', { setSec: '' }); }, '출결 패드');
     if (bar) kids = [bar].concat(kids);
   } else kids = viewParent();
+  var cmode = consultMode() && BOOT.ready && !BOOT.err;
+  if (cmode) { kids = viewConsultForm(true); isGuest = true; head = [h('div', { class: 'brand' }, h('h1', null, h('img', { class: 'logo', src: 'icons/logo.png', alt: C.APP_NAME, width: '587', height: '101' })))]; }
   var lvClass = '';
-  if (BOOT.ready && ME && ME.status === 'approved' && (ME.role === 'parent' || (ME.role === 'admin' && route() === 'parent')) && S.students.size) {
+  if (!cmode && BOOT.ready && ME && ME.status === 'approved' && (ME.role === 'parent' || (ME.role === 'admin' && route() === 'parent')) && S.students.size) {
     var pst = S.students.has(UI.parentId) ? UI.parentId : (isAdmin() || studentList().length === 1) ? studentList()[0].id : '', plv = pst ? levelOf(pst, UI.month) : ''; if (plv) lvClass = ' lv-' + plv; }
-  root.className = (isStaff() ? 'app has-nav' : 'app') + lvClass + (BOOT.ready && !BOOT.err && ME && ME.status === 'approved' && ME.role === 'pad' ? ' padmode' : '');
+  root.className = cmode ? 'app' : (isStaff() ? 'app has-nav' : 'app') + lvClass + (BOOT.ready && !BOOT.err && ME && ME.status === 'approved' && ME.role === 'pad' ? ' padmode' : '');
   var rootKids = [h('header', { class: 'top' + (isGuest ? ' guest' : '') }, h('div', { class: 'top-in' }, head)), h('main', null, kids)], pv = paperViewer(); if (pv) rootKids.push(pv);
   root.replaceChildren.apply(root, rootKids);
 }
@@ -306,7 +310,7 @@ var INSTALL = { evt: null, help: false };
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INSTALL.evt = e; if (BOOT.ready) { render(true); installPopup(); } });
 /* 설치 전 첫 화면에서는 화면 어디를 처음 눌러도 휴대폰의 설치 창이 바로 뜹니다. ("나중에"를 누른 경우만 제외) */
 document.addEventListener('click', function (e) {
-  if (!INSTALL.evt || ME || isInstalled() || INSTALL.seen || installSeen()) return;
+  if (!INSTALL.evt || ME || consultMode() || isInstalled() || INSTALL.seen || installSeen()) return;
   if (e.target && e.target.closest && e.target.closest('[data-later]')) return;
   var ev = INSTALL.evt; INSTALL.evt = null; installClose();
   try { ev.prompt(); if (ev.userChoice) ev.userChoice.then(function () { render(true); }, function () {}); } catch (er) {}
@@ -328,7 +332,7 @@ function installSeen() { try { return localStorage.getItem('mp-install-seen') ==
 function installClose() { INSTALL.seen = true; try { localStorage.setItem('mp-install-seen', '1'); } catch (e) {} var el = document.getElementById('install-pop'); if (el) el.remove(); }
 function installPopup() {
   var old = document.getElementById('install-pop'); if (old) old.remove();
-  if (ME || isInstalled() || installSeen() || INSTALL.seen) return;
+  if (ME || consultMode() || isInstalled() || installSeen() || INSTALL.seen) return;
   var body = INSTALL.evt ? h('p', null, '화면을 누르면 설치 창이 뜹니다. "설치"를 누르면 홈 화면에 매쓰피아 아이콘이 생깁니다.')
     : h('ol', { class: 'steps' }, installSteps().map(function (t) { return h('li', null, t); }));
   document.body.appendChild(h('div', { id: 'install-pop', class: 'pop-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': '앱 설치 안내' },
@@ -409,22 +413,28 @@ function viewSignup() {
     h('label', { class: 'chk' }, agree, '[필수] 개인정보 수집·이용에 동의합니다.'),
     h('button', { type: 'submit', class: 'btn pri big' }, '가입 신청')))];
 }
-function viewConsultForm() {
-  if (UI.consultSent) return [h('div', { class: 'narrow' }, h('div', { class: 'card' }, h('h2', null, '상담 신청이 접수되었습니다'), h('p', null, '확인 후 남겨 주신 연락처로 연락드리겠습니다.'), h('p', { class: 'small' }, '급하신 경우 ' + C.PHONE + ' 로 전화 주세요.')), backBtn())];
+function viewConsultForm(qr) {
+  /* qr = true: QR 전용 화면 (돌아가기 버튼 없음, 학원 소개와 '소개해 주신 분' 칸 있음) */
+  var info = h('div', { class: 'card info' }, h('h2', null, C.APP_NAME), h('p', null, C.TAGLINE), h('p', { class: 'small' }, C.ADDRESS + ' · 문의 ' + C.PHONE));
+  if (UI.consultSent) return [h('div', { class: 'narrow' }, h('div', { class: 'card' }, h('h2', null, '상담 신청이 접수되었습니다'), h('p', null, '확인 후 남겨 주신 연락처로 연락드리겠습니다.'), h('p', { class: 'small' }, '급하신 경우 ' + C.PHONE + ' 로 전화 주세요.')), qr ? info : backBtn())];
   var name = h('input', { type: 'text', autocomplete: 'name' }), phone = h('input', { type: 'tel', inputmode: 'numeric', placeholder: '01012345678' }),
     grade = h('select', null, [h('option', { value: '' }, '선택')].concat(C.GRADES.map(function (g) { return h('option', { value: g }, g); }))),
-    msg = h('textarea', { rows: '5', maxlength: '1000', placeholder: '예: 현재 진도, 궁금한 점, 통화하기 좋은 시간' }), agree = h('input', { type: 'checkbox' });
-  return [h('div', { class: 'narrow' }, backBtn(), h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); if (UI.busy) return;
+    refer = h('input', { type: 'text', maxlength: '30', placeholder: '예: ○○ 어머니 (없으면 비워 두세요)' }),
+    msg = h('textarea', { rows: '5', maxlength: '900', placeholder: '예: 현재 진도, 궁금한 점, 통화하기 좋은 시간' }), agree = h('input', { type: 'checkbox' });
+  return [h('div', { class: 'narrow' }, qr ? h('div', { class: 'card hero' }, h('h2', null, C.APP_NAME + ' 상담 신청'), h('p', null, C.TAGLINE), h('p', { class: 'small' }, '아래 내용을 남겨 주시면 확인 후 연락드립니다. 가입이나 앱 설치는 필요 없습니다.')) : backBtn(),
+    h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); if (UI.busy) return;
       var er = '';
       if (!name.value.trim()) er = '이름을 입력해 주세요.'; else if (API.digits(phone.value).length < 9) er = '연락처를 확인해 주세요.'; else if (!agree.checked) er = '개인정보 수집·이용에 동의해 주세요.';
       if (er) { UI.formErr = er; render(true); return; }
       UI.busy = true;
-      API.consultSubmit({ name: name.value.trim(), phone: phone.value, grade: grade.value, message: msg.value.trim(), agreed: true }).then(function () { UI.busy = false; UI.formErr = ''; UI.consultSent = true; render(true); }, function (x) { UI.busy = false; UI.formErr = x.message; render(true); }); } },
-    h('h2', null, '처음 오신 분 상담 신청'), UI.formErr ? h('div', { class: 'note', role: 'alert' }, UI.formErr) : null,
-    field('이름 (학부모 또는 학생)', name), field('연락처', phone), field('학생 학년', grade), field('문의 내용', msg),
+      var rf = refer.value.trim(), body = (rf ? '[소개해 주신 분: ' + rf + ']\n' : '') + (qr ? '[QR 상담 신청]\n' : '') + msg.value.trim();
+      API.consultSubmit({ name: name.value.trim(), phone: phone.value, grade: grade.value, message: body.trim(), agreed: true }).then(function () { UI.busy = false; UI.formErr = ''; UI.consultSent = true; window.scrollTo(0, 0); render(true); }, function (x) { UI.busy = false; UI.formErr = x.message; render(true); }); } },
+    h('h2', null, qr ? '상담 신청서' : '처음 오신 분 상담 신청'), UI.formErr ? h('div', { class: 'note', role: 'alert' }, UI.formErr) : null,
+    field('이름 (학부모 또는 학생)', name), field('연락처', phone), field('학생 학년', grade), field('소개해 주신 분 (선택)', refer), field('문의 내용', msg),
     h('p', { class: 'terms' }, C.TERMS_CONSULT),
     h('label', { class: 'chk' }, agree, '[필수] 개인정보 수집·이용에 동의합니다.'),
-    h('button', { type: 'submit', class: 'btn pri big' }, '상담 신청 보내기')))];
+    h('button', { type: 'submit', class: 'btn pri big' }, '상담 신청 보내기')),
+    qr ? h('div', { class: 'card info' }, h('h2', null, '학원 안내'), h('p', null, C.ADDRESS), h('p', null, '문의 : ' + C.PHONE)) : null)];
 }
 function viewPending() {
   var rej = ME.status === 'rejected';
@@ -1324,6 +1334,15 @@ function viewSetup() {
     eIn.map(function (x) { return field(x.title, x.el); }),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '등록 동의서 저장')),
     h('p', { class: 'small' }, '문구를 바꿔도 이미 동의한 학부모의 기록은 동의 당시 문구 그대로 남습니다. 바뀐 문구로 다시 받으려면 학생의 "등록 동의"에서 "동의 다시 받기"를 누릅니다.'));
+  var qrUrl = location.origin + location.pathname + '#consult';
+  var qrCard = h('div', { class: 'card qrcard' }, h('h2', null, '상담 신청 QR'),
+    h('p', { class: 'small' }, '이 QR을 찍으면 로그인이나 앱 설치 안내 없이 상담 신청서가 바로 열립니다. 소개해 주시는 학부모께 그림을 보내 드리거나, 명함 · 전단에 넣어 쓰세요.'),
+    h('img', { class: 'qrimg', src: 'icons/consult-qr-card.png', alt: '매쓰피아수학학원 상담 신청 QR', width: '900', height: '1200' }),
+    h('div', { class: 'row' }, h('a', { class: 'btn pri', href: 'icons/consult-qr-card.png', download: '매쓰피아_상담신청_QR_안내.png' }, '안내 그림 저장'),
+      h('a', { class: 'btn', href: 'icons/consult-qr.png', download: '매쓰피아_상담신청_QR.png' }, 'QR만 저장 (인쇄용)'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { try { navigator.clipboard.writeText(qrUrl).then(function () { toast('상담 신청 주소를 복사했습니다.'); }, function () { toast(qrUrl); }); } catch (e) { toast(qrUrl); } } }, '주소 복사'),
+      h('a', { class: 'btn', href: '#consult', target: '_blank', rel: 'noopener' }, '상담 신청 화면 열어 보기')),
+    h('p', { class: 'small' }, '주소: ' + qrUrl), h('p', { class: 'small' }, '들어온 신청은 "신청함 > 상담 신청"에 보이고, 소개해 주신 분을 적었으면 문의 내용 맨 위에 함께 나옵니다.'));
   var sec = UI.setSec || '';
   function open(k) { return function () { UI.setSec = k; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
   if (!sec) return [h('div', { class: 'hub' },
@@ -1335,11 +1354,12 @@ function viewSetup() {
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
     hubBtn('출결 패드', '등원 · 하원 번호 입력 화면', 0, function () { go('pad'); }),
     hubBtn('시험지 백업', '기간 지난 시험지 ' + S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length + '개 · PC로 내려받고 서버에서 지우기', S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length, open('backup')),
+    hubBtn('상담 신청 QR', '찍으면 상담 신청서가 바로 열리는 QR · 저장 · 주소 복사', 0, open('qr')),
     hubBtn('선생님 가입 주소', '첫 화면에는 없는 숨은 주소 · 눌러서 복사', 0, function () { var url = location.origin + location.pathname + '#staff';
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', 'class': '반 설정', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'class' ? cform : bform];
+  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', 'class': '반 설정', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : bform];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.

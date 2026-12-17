@@ -394,5 +394,7 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .sturow-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;flex:none;max-width:55%}
 .sturow-go{font-size:22px;color:var(--muted,#6b7280);line-height:1}
 .pickbar{margin:4px 0}
+.qrcard .qrimg{display:block;width:100%;max-width:320px;height:auto;margin:10px auto;border:1px solid var(--line);border-radius:14px}
+.qrcard a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
