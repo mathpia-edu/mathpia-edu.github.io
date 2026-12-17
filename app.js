@@ -1236,7 +1236,7 @@ function planParts(st) {
 
   /* 주간 스케줄 */
   var cyc = h('input', { type: 'date', value: p.cycleStart, disabled: p.billing === 'month' });
-  var bill = h('select', { onchange: function () { var m = bill.value === 'month'; cyc.disabled = m; if (m) cyc.value = ym + '-01'; } }, [['cycle', '회차 기준 결제 (회차 시작일부터 한 달)'], ['month', '매월 1일 결제 (1일부터 말일까지)']].map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (p.billing === o[0]) e.selected = true; return e; }));
+  var bill = h('select', { onchange: function () { var m = bill.value === 'month'; cyc.disabled = m; if (m) cyc.value = ym + '-01'; } }, [['cycle', '회차 기준 결제 (정한 횟수가 끝나면 다음 회차)'], ['month', '매월 1일 결제 (1일부터 말일까지)']].map(function (o) { var e = h('option', { value: o[0] }, o[1]); if (p.billing === o[0]) e.selected = true; return e; }));
   var rows = p.cls ? null : dayRows(p.dayList);
   var count = h('select', null, [4, 8, 12].map(function (n) { var o = h('option', { value: n }, '월 ' + n + '회' + (n === 8 ? ' (기본)' : '')); if (p.count === n) o.selected = true; return o; }));
   var fl = feeList(), feeSel = h('select', null, [h('option', { value: '' }, fl.length ? '선택 안 함' : '수업료 표가 비어 있습니다')].concat(fl.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.amount ? ' · ' + x.amount : '')); if (p.feeId === x.id) o.selected = true; return o; })));
@@ -1270,22 +1270,22 @@ function planParts(st) {
       h('div', { class: 'lab' }, '새 수업 요일과 시작 시각'), h('div', { class: 'col' }, cRows.map(function (r) { return r.el; })),
       h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, cur0 ? '변경 내용 저장' : '요일 변경 저장'),
         cur0 ? h('button', { type: 'button', class: 'btn', onclick: function () { saveChg(null, '요일 변경을 취소했습니다.'); } }, '변경 취소') : null),
-      h('p', { class: 'small' }, '달의 1일부터 바꾸려면 이 칸 대신 아래 "' + (+ym.slice(5)) + '월 스케줄"에서 요일을 고쳐 저장하면 됩니다. 이미 기록한 출결은 바뀌지 않습니다.'));
+      h('p', { class: 'small' }, (p.billing === 'month' ? '달의 1일부터 바꾸려면 이 칸 대신 아래 "' + (+ym.slice(5)) + '월 스케줄"에서 요일을 고쳐 저장하면 됩니다.' : '이 회차 처음부터 바꾸려면 이 칸 대신 아래 "스케줄"에서 요일을 고쳐 저장하면 됩니다.') + ' 이미 기록한 출결은 바뀌지 않습니다.'));
   } else if (p.cls && isAdmin()) chg = h('div', { class: 'card' }, h('h2', null, '지정일부터 수업 요일 변경'), h('p', { class: 'small' }, p.cls.name + ' 소속 학생은 반 스케줄을 따릅니다. 이 학생만 요일을 바꾸려면 학생 정보에서 반을 "반 없음"으로 바꾼 뒤 이곳에서 정해 주세요.'));
-  var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, (+ym.slice(5)) + '월 스케줄 · 과정 · 교재'),
+  var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 · 과정 · 교재'),
     h('datalist', { id: 'dl-courses' }, (C.COURSES || []).map(function (x) { return h('option', { value: x }); })),
     h('datalist', { id: 'dl-books' }, (S.settings.books || []).map(function (x) { return h('option', { value: x }); })),
-    h('div', { class: 'note' }, own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.'),
-    h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field('월 수업 횟수', count), field('수업료 (과정별 수업료 표에서 선택)', feeSel)),
+    h('div', { class: 'note' }, p.billing === 'month' ? (own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.') : (own ? '이 회차(' + cycleRange(st.id, ym) + ') 스케줄이 저장되어 있습니다.' : p.from ? '앞 회차 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 회차(' + cycleRange(st.id, ym) + ')부터 새 스케줄이 적용됩니다.' : '아직 저장된 스케줄이 없습니다.')),
+    h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field(p.billing === 'month' ? '월 수업 횟수' : '한 회차 수업 횟수', count), field('수업료 (과정별 수업료 표에서 선택)', feeSel)),
     fl.length ? null : h('p', { class: 'small' }, '고를 수업료가 없습니다. "설정 > 수업료 표"에서 과정별 수업료를 먼저 입력해 주세요.'),
-    h('p', { class: 'small' }, '회차 기준 결제는 정한 회차 시작일부터 다음 달 같은 날 전까지를 한 회차로 봅니다. 매월 1일 결제는 1일부터 말일까지 한 달 동안 정한 횟수를 진행합니다.'),
+    h('p', { class: 'small' }, '회차 기준 결제는 달과 상관없이, 정한 횟수가 끝나면 그다음 날부터 다음 회차가 이어집니다. 매월 1일 결제는 1일부터 말일까지 한 달 동안 정한 횟수를 진행합니다.'),
     h('div', { class: 'lab' }, '1주 수업 요일과 시작 시각 (매주 반복)'),
     p.cls ? h('div', { class: 'note' }, p.cls.name + ' 소속 학생입니다. 반 스케줄(' + daysLabel(p) + ')을 따릅니다. 반 스케줄은 "설정 > 반 설정"에서 바꿉니다.')
       : [h('div', { class: 'col' }, rows.map(function (r) { return r.el; })), h('p', { class: 'small' }, '한 주의 요일과 시각을 정하면 매주 반복됩니다. 시각을 비우면 기본 시각(' + def + ')을 씁니다.')],
     h('div', { class: 'lab' }, '수업 과정과 교재 (최대 3과정)'),
     cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('교재 3', c.b3), field('진도율 %', c.pct)); }),
     h('p', { class: 'small' }, '첫 번째로 적은 과정이 초등(초…)·중등(중…)·고등(공통수학, 대수, 미적분 등) 중 어디인지에 따라 학부모 화면의 색이 정해집니다. 과정과 교재는 목록에서 고르거나 직접 입력합니다. 교재 목록은 "설정 > 교재 목록"에서 미리 넣어 둡니다. 따로 저장하지 않은 달은 직전 달 스케줄을 그대로 씁니다.'),
-    h('div', null, h('button', { type: 'submit', class: 'btn pri' }, (+ym.slice(5)) + '월 스케줄 저장')));
+    h('div', null, h('button', { type: 'submit', class: 'btn pri' }, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 저장')));
   return { month: pick, cal: calCard, form: form, change: chg };
 }
 
