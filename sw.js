@@ -1,6 +1,6 @@
 // 서비스 워커: 앱 설치와 빠른 실행(화면 파일 저장)
 // 앱 파일을 고쳐서 올릴 때마다 아래 번호를 하나 올려 주세요. (v1 → v2)
-const CACHE = 'mathpia-app-v85';
+const CACHE = 'mathpia-app-v86';
 const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'js/api-supabase.js', 'js/vendor/supabase.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/logo.png'];
 
 self.addEventListener('install', (e) => {
