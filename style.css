@@ -420,5 +420,11 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .payline.cyc{margin-bottom:6px;align-items:center;gap:8px;flex-wrap:wrap}
 .cal .tag.ex{background:#ffe3ee;color:#b3125a}
 .exbox .chk{align-self:flex-end;min-height:44px}
+.chip.paychip{margin-left:auto;flex:none}
+.chip.paychip.paid{background:#e3f6ea;color:#12733b}
+.chip.paychip.unpaid{background:#ffe3e3;color:#b42318}
+.herohead{gap:8px;align-items:center}
+.herohead .chip{font-size:13.5px}
+.btn.pick .sl{width:100%}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
