@@ -606,8 +606,13 @@ function viewToday() {
 }
 
 /* ---------- 원장님: 학생 (목록 → 학생을 누르면 그 학생 화면) ---------- */
-function payBox(st, ym, label) { var paid = S.tuition.get(ym + '_' + st.id);
-  return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(paid && paid.paid), onchange: function (e) { var d = { sid: st.id, ym: ym, paid: e.target.checked, at: e.target.checked ? today() : '' }; S.tuition.set(ym + '_' + st.id, d); chain('t' + ym + st.id, function () { return API.saveTuition(d); }); render(true); } }), label + ' · ' + (paid && paid.paid ? ('납부 확인 ' + dayLabel(paid.at)) : '미납')); }
+function payBox(st, ym, label) { var paid = S.tuition.get(ym + '_' + st.id), on = !!(paid && paid.paid);
+  function save(d) { S.tuition.set(ym + '_' + st.id, d); chain('t' + ym + st.id, function () { return API.saveTuition(d); }); render(true); }
+  /* 납부 확인을 체크하면 오늘 날짜가 들어가고, 옆의 날짜 칸에서 실제 결제일로 고칠 수 있습니다. */
+  var box = h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: on, onchange: function (e) { save({ sid: st.id, ym: ym, paid: e.target.checked, at: e.target.checked ? today() : '' }); } }), label + ' · ' + (on ? ('납부 확인 ' + (paid.at ? dayLabel(paid.at) : '')) : '미납'));
+  if (!on || !isAdmin()) return box;
+  var dt = h('input', { type: 'date', class: 'paydate', value: paid.at || '', max: today(), 'aria-label': st.name + ' ' + label + ' 결제일', onchange: function () { if (!dt.value) { dt.value = paid.at || ''; return; } save({ sid: st.id, ym: ym, paid: true, at: dt.value }); toast(st.name + ' ' + label + ' 결제일을 ' + dayLabel(dt.value) + '(으)로 바꿨습니다.'); } });
+  return h('div', { class: 'payline' }, box, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '결제일'), dt)); }
 function dueCell(st) { var d = payDue(st.id); if (!d) return null;
   return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, (+d.ym.slice(5)) + '월 회차')); }
 /* ---------- 등록 동의 (수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 수집·이용) ----------

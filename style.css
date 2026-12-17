@@ -404,5 +404,8 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .top{border-top:0;background-color:var(--card);background-image:var(--pa-grad);background-size:100% 4px;background-repeat:no-repeat}
 .badge{background:#ff4f93;color:#fff}
 .tabs a[aria-current="page"]{background:var(--pa-grad);color:#fff;border-color:transparent}
+.payline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.paydt{display:inline-flex;align-items:center;gap:6px}
+.paydt .paydate{width:auto;min-height:40px;padding:6px 10px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
