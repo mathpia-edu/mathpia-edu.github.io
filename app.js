@@ -213,8 +213,10 @@ function cycleEnd(sid, ym) { return planFor(sid, ymAdd(ym, 1)).cycleStart; }
 function firstPlanYm(sid) { var f = ''; S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== sid) return; var m = k.slice(i + 1); if (!f || m < f) f = m; }); return f; }
 function cycleYmOf(sid, date) { var ym = date.slice(0, 7), f = firstPlanYm(sid); if (f && ym < f) return f;
   if (date >= planFor(sid, ym).cycleStart) return ym; var prev = ymAdd(ym, -1); return f && prev < f ? ym : prev; }
+/* 휴강 · 기타로 표시한 날(보강도 없는 날)은 회차 횟수를 쓰지 않습니다. 달력에는 남기되, 그만큼 뒤 수업일이 더 들어갑니다. */
+function offDay(sid, ds) { var x = getSess(ds, sid); if (!x || x.status !== '사전결석' || x.makeupDate) return false; var mp = markParts(markOf(x)); return !mp.mk && (mp.base === '휴강' || mp.base === '기타'); }
 function scheduleDates(plan, sid, ym) { var out = [], end = cycleEnd(sid, ym), p = plan.cycleStart.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
-  for (var i = 0; i < 62 && out.length < plan.count; i++) { var ds = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); if (ds >= end) break; if (onCycleDay(plan, ds)) out.push(ds); dt.setDate(dt.getDate() + 1); } return out; }
+  for (var i = 0, skip = 0; i < 62 && out.length - skip < plan.count; i++) { var ds = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()); if (ds >= end) break; if (onCycleDay(plan, ds)) { out.push(ds); if (offDay(sid, ds)) skip++; } dt.setDate(dt.getDate() + 1); } return out; }
 function listLabel(list) { if (!list.length) return '요일 미정';
   var l = [1, 2, 3, 4, 5, 6, 0].map(function (d) { return list.filter(function (x) { return x.d === d; })[0]; }).filter(Boolean);
   return l.map(function (x) { return DOW[x.d] + '(' + x.time + ')'; }).join(', '); }
@@ -1082,9 +1084,9 @@ function calendar(st, ym, onPick) {
   months.sort();
   /* 몇 회차 수업인지: 보강으로 옮긴 수업은 보강일에 번호를 붙입니다. */
   var numOf = {}; base.filter(function (d) { var x = getSess(d, st.id); return !(x && x.status === '사전결석' && !x.makeupDate); }).map(function (d) { return movedTo(st.id, d) || d; }).sort().forEach(function (d, i) { numOf[d] = i + 1; });
-  var cEnd = cycleEnd(st.id, ym), hits = breakList().filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(breakLabel).concat(leaveList(st.id).filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(leaveLabel)), bnote = null;
+  var baseN = base.filter(function (d) { return !offDay(st.id, d); }).length, cEnd = cycleEnd(st.id, ym), hits = breakList().filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(breakLabel).concat(leaveList(st.id).filter(function (b) { return b.to >= plan.cycleStart && b.from < cEnd; }).map(leaveLabel)), bnote = null;
   if (hits.length) bnote = h('p', { class: 'small brknote' }, hits.join(' · ') + ' 기간은 수업이 없고, 끝난 뒤 이어서 수업합니다.' +
-    (isAdmin() && base.length < plan.count ? ' 이 기간 때문에 다음 회차 시작일 전까지 ' + plan.count + '회 중 ' + base.length + '회만 들어갑니다. 남은 ' + (plan.count - base.length) + '회는 스케줄에서 다음 달 회차 시작일을 늦추거나 보강일로 잡아 주세요.' : ''));
+    (isAdmin() && baseN < plan.count ? ' 이 기간 때문에 다음 회차 시작일 전까지 ' + plan.count + '회 중 ' + baseN + '회만 들어갑니다. 남은 ' + (plan.count - baseN) + '회는 스케줄에서 다음 달 회차 시작일을 늦추거나 보강일로 잡아 주세요.' : ''));
   return h('div', { class: 'cals' }, [bnote].concat(months.map(function (m) {
     var first = dowOf(m + '-01'), n = dim(m), cells = [], i;
     for (i = 0; i < first; i++) cells.push(h('div', { class: 'cal-cell empty' }));
