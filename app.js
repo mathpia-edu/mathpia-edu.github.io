@@ -685,6 +685,10 @@ function cycleBox(st, ym) { var pl = planFor(st.id, ym); if (!isAdmin()) return 
   return h('div', { class: 'payline cyc' }, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '회차 시작일'), dt), h('span', { class: 'small' }, '~ ' + dayLabel(ymdOf(new Date(+cycleEnd(st.id, ym).slice(0, 4), +cycleEnd(st.id, ym).slice(5, 7) - 1, +cycleEnd(st.id, ym).slice(8) - 1))) + '까지')); }
 /* 수업료 결제 여부 표시 (원장만) */
 function paidChip(st) { if (!isAdmin()) return null; var on = isPaid(st.id, cycleYmOf(st.id, today())); return h('span', { class: 'chip paychip' + (on ? ' paid' : ' unpaid') }, on ? '결제' : '미결제'); }
+/* "이번 회차 5 / 8회 (6회차 예정)" : 다음에 할 수업이 몇 회차인지 함께 보여 줍니다. */
+function cycleText(c, pl) { var used = c.done + (c.pending || 0), bits = [];
+  bits.push(used >= pl.count ? '회차 완료' : (used + 1) + '회차 예정'); if (c.pending) bits.push('확정 전 ' + c.pending + '회');
+  return '이번 회차 ' + c.done + ' / ' + pl.count + '회 (' + bits.join(' · ') + ')'; }
 function dueCell(st) { var d = payDue(st.id); if (!d) return null;
   return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, (+d.ym.slice(5)) + '월 회차')); }
 /* ---------- 등록 동의 (수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 수집·이용) ----------
@@ -792,12 +796,12 @@ function viewStudent() {
     if (sec === 'cal') { var tp = planParts(st); return [backBar(st.name, open(''), '수업 달력'), tp.month, tp.cal]; }
     if (sec === 'report') return [backBar(st.name, open(''), '월말 종합 의견'), reportForm(st)];
     return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')),
-        h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), '이번 회차 ' + c.done + ' / ' + pl.count + '회' + (c.pending ? ' (확정 전 ' + c.pending + '회)' : '')].filter(Boolean).map(function (t) { return h('span', null, t); }))),
+        h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), cycleText(c, pl)].filter(Boolean).map(function (t) { return h('span', null, t); }))),
       h('div', { class: 'card' }, h('h2', null, '과정과 교재'), pl.courses.length ? h('ul', { class: 'sess' }, pl.courses.map(function (co) { return h('li', null, h('b', null, co.name || ''), h('span', { class: 'small' }, [co.book1, co.book2, co.book3].filter(Boolean).join(' · ') + (co.progress != null && co.progress !== '' ? ' · 진도율 ' + co.progress + '%' : ''))); })) : h('p', { class: 'small' }, '등록된 과정이 없습니다.')),
       h('div', { class: 'hub' }, hubBtn('오늘 수업 기록', '출석, 진도, 태도, 과제, 의견, 시험지', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }), hubBtn('수업 달력', '출석 기록 보기 · 보강일 지정', 0, open('cal')), hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')))]; }
   if (!sec) return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', { class: 'between herohead' }, h('span', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')), paidChip(st)),
       LEVEL_NAME[levelOf(st.id, cym)] ? h('div', null, h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, cym)])) : null,
-      h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), '이번 회차 ' + c.done + ' / ' + pl.count + '회' + (c.pending ? ' (확정 전 ' + c.pending + '회)' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
+      h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), cycleText(c, pl), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
       h('div', { class: 'meta' }, [st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '', '학부모 계정 ' + (parents || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
       isAdmin() ? S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? h('div', { class: 'parentapp' }, h('span', { class: 'small' }, m.name), memberApp(m)) : null; }) : null),
     payNote(st, true),
