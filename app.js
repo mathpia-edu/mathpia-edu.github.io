@@ -420,7 +420,7 @@ function viewConsultForm(qr) {
   var name = h('input', { type: 'text', autocomplete: 'name' }), phone = h('input', { type: 'tel', inputmode: 'numeric', placeholder: '01012345678' }),
     grade = h('select', null, [h('option', { value: '' }, '선택')].concat(C.GRADES.map(function (g) { return h('option', { value: g }, g); }))),
     refer = h('input', { type: 'text', maxlength: '30', placeholder: '예: ○○ 어머니 (없으면 비워 두세요)' }),
-    msg = h('textarea', { rows: '5', maxlength: '900', placeholder: '예: 현재 진도, 궁금한 점, 통화하기 좋은 시간' }), agree = h('input', { type: 'checkbox' });
+    msg = h('textarea', { rows: '6', maxlength: '900', placeholder: '예) 현재 진도,\n최근 사용한 교재명,\n궁금한 점,\n통화하기 좋은 시간 등을 남겨 주세요' }), agree = h('input', { type: 'checkbox' });
   return [h('div', { class: 'narrow' }, qr ? h('div', { class: 'card hero' }, h('h2', null, C.APP_NAME + ' 상담 신청'), h('p', null, C.TAGLINE), h('p', { class: 'small' }, '아래 내용을 남겨 주시면 확인 후 연락드립니다. 가입이나 앱 설치는 필요 없습니다.')) : backBtn(),
     h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); if (UI.busy) return;
       var er = '';
