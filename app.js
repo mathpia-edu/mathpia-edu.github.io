@@ -107,6 +107,11 @@ function stageOf(st, date) {
   var m = se.note && se.note.stage; return STAGES.indexOf(m) >= 0 ? m : autoStage(st, se, date);
 }
 function stageForParent(st, date) { var v = stageOf(st, date); if ((v === STAGES[1] && !S.settings.showSolve) || (v === STAGES[2] && !S.settings.showTest)) return '수업 중'; return v; }
+/* 수업 달력에서 날짜별로 고르는 상태. 출석·지각·결석은 회차에 들어가고, 휴강·보강 예정·병결·기타는 회차에 들어가지 않습니다.
+   (휴강 = 그날 수업 없음, 보강 대상 아님 / 보강 예정·병결 = 보강 대상) 구분은 note.mark 에 적습니다. */
+var DAY_MARKS = [['출석', '출석', ''], ['지각', '지각', ''], ['결석', '당일결석', ''], ['휴강', '사전결석', '휴강'], ['보강 예정', '사전결석', '보강예정'], ['병결', '사전결석', '병결'], ['기타', '사전결석', '기타']];
+function markOf(s) { return (s && s.note && s.note.mark) || ''; }
+function statLabel(s) { if (!s || !s.status) return ''; var m = markOf(s); if (s.status === '사전결석' && m) return m === '보강예정' ? '보강 예정' : m; return s.status === '당일결석' ? '결석' : s.status; }
 function patchSess(date, sid, patch) {
   var cur = getSess(date, sid) || { sid: sid, date: date }, n = {}, k;
   for (k in cur) n[k] = cur[k]; for (k in patch) n[k] = patch[k];
@@ -216,7 +221,7 @@ function monthSessions(sid, ym) { var a = [], from = planFor(sid, ym).cycleStart
 function counts(list) { var c = { done: 0, late: 0, pre: 0, makeup: 0, pending: 0, self: 0 }; list.forEach(function (s) {
   if (s.kind === '자습') { if (s.status === '출석' || s.status === '지각') c.self++; return; }
   if (s.status === '출석' || s.status === '지각' || s.status === '당일결석') { if (s.confirmed) c.done++; else c.pending++; }
-  if (s.status === '지각') c.late++; if (s.status === '사전결석') c.pre++; if ((s.makeup || isMakeupDate(s.sid, s.date)) && s.status !== '사전결석') c.makeup++; }); return c; }
+  if (s.status === '지각') c.late++; if (s.status === '사전결석' && markOf(s) !== '휴강' && markOf(s) !== '기타') c.pre++; if ((s.makeup || isMakeupDate(s.sid, s.date)) && s.status !== '사전결석') c.makeup++; }); return c; }
 /* 결제 안내: 한 회차의 수업(기본 8회)을 모두 마쳤는데 다음 회차 수업료가 아직 확인되지 않았으면, 다음 수업 전에 결제를 알려 줍니다. */
 function isPaid(sid, ym) { var t = S.tuition.get(ym + '_' + sid); return !!(t && t.paid); }
 function nextClass(sid) { var p = today().split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
@@ -570,7 +575,7 @@ function viewToday() {
     return h('button', { type: 'button', class: 'sturow', onclick: function () { UI.pickSid = st.id; UI.openSid = st.id; window.scrollTo(0, 0); render(true); } },
       h('span', { class: 'sturow-main' }, h('b', { class: 'stu-n' }, st.name),
         h('span', { class: 'small' }, [pl.cls ? pl.cls.name : sch(st), mk ? '보강 수업' : sc ? timeOn(pl, dow, date) + ' 수업' : '수업 요일 아님', se.inAt ? '등원 ' + se.inAt + (se.outAt ? ' · 하원 ' + se.outAt : '') : ''].filter(Boolean).join(' · '))),
-      h('span', { class: 'sturow-tags' }, se.status ? h('span', { class: 'chip' + (se.status === '출석' ? '' : ' warn') }, se.status + (se.status === '지각' && se.lateMin ? ' ' + se.lateMin + '분' : '')) : h('span', { class: 'chip mute' }, '기록 없음'),
+      h('span', { class: 'sturow-tags' }, se.status ? h('span', { class: 'chip' + (se.status === '출석' ? '' : ' warn') }, statLabel(se) + (se.status === '지각' && se.lateMin ? ' ' + se.lateMin + '분' : '')) : h('span', { class: 'chip mute' }, '기록 없음'),
         sg ? h('span', { class: 'chip stage' }, sg) : null, se.status ? h('span', { class: 'chip' + (se.confirmed ? '' : ' warn') }, se.confirmed ? '확정' : '확정 전') : null, h('span', { class: 'sturow-go', 'aria-hidden': 'true' }, '›')));
   }
   var picked = UI.pickSid ? S.students.get(UI.pickSid) : null;
@@ -927,7 +932,7 @@ function calendar(st, ym, onPick) {
   S.sessions.forEach(function (v) { if (v.sid === st.id && v.status === '사전결석' && v.makeupDate && baseSet[v.date] && months.indexOf(v.makeupDate.slice(0, 7)) < 0) months.push(v.makeupDate.slice(0, 7)); });
   months.sort();
   /* 몇 회차 수업인지: 보강으로 옮긴 수업은 보강일에 번호를 붙입니다. */
-  var numOf = {}; base.map(function (d) { return movedTo(st.id, d) || d; }).sort().forEach(function (d, i) { numOf[d] = i + 1; });
+  var numOf = {}; base.filter(function (d) { var x = getSess(d, st.id); return !(x && x.status === '사전결석' && !x.makeupDate); }).map(function (d) { return movedTo(st.id, d) || d; }).sort().forEach(function (d, i) { numOf[d] = i + 1; });
   return h('div', { class: 'cals' }, months.map(function (m) {
     var first = dowOf(m + '-01'), n = dim(m), cells = [], i;
     for (i = 0; i < first; i++) cells.push(h('div', { class: 'cal-cell empty' }));
@@ -939,7 +944,8 @@ function calendar(st, ym, onPick) {
       else if (isBase) tags.push(h('span', { class: 'tag cls' }, timeOn(plan, dowOf(ds), ds)));
       if (mk) tags.push(h('span', { class: 'tag mk' }, '보강'));
       if (testOn(st.id, ds)) tags.push(h('span', { class: 'tag test' }, '테스트'));
-      if (x && (x.status === '출석' || x.status === '지각' || x.status === '당일결석')) tags.push(h('span', { class: 'tag ' + (x.status === '출석' ? 'ok' : 'late') }, x.kind === '자습' ? '자습' : x.status + (x.confirmed ? '' : '(대기)')));
+      if (x && (x.status === '출석' || x.status === '지각' || x.status === '당일결석')) tags.push(h('span', { class: 'tag ' + (x.status === '출석' ? 'ok' : 'late') }, x.kind === '자습' ? '자습' : statLabel(x) + (x.confirmed ? '' : '(대기)')));
+      else if (x && x.status === '사전결석' && !x.makeupDate) tags.push(h('span', { class: 'tag off' }, statLabel(x)));
       var cls = 'cal-cell' + (isBase || mk || testOn(st.id, ds) ? ' on' : '') + (ds === today() ? ' today' : '') + (UI.calSel === ds && onPick ? ' sel' : '');
       var kids = [h('span', { class: 'num' }, +ds.slice(8))].concat(tags);
       cells.push(onPick ? h('button', { type: 'button', class: cls, 'aria-label': dayLabel(ds), onclick: function () { onPick(ds); } }, kids) : h('div', { class: cls }, kids));
@@ -975,6 +981,26 @@ function planParts(st) {
       h('div', { class: 'row' },
         h('button', { type: 'submit', class: 'btn pri' }, tcur ? '테스트 내용 저장' : '테스트일로 지정'),
         tcur ? h('button', { type: 'button', class: 'btn', onclick: function () { setTest(st.id, ym, selDate, null); toast('테스트일 지정을 해제했습니다.'); render(true); } }, '테스트일 해제') : null)));
+    if (isAdmin()) {
+      var curLab = statLabel(cur), memo = h('input', { type: 'text', value: cur.reason || '', placeholder: '예: 독감, 가족 행사, 학원 휴무', 'aria-label': '사유 · 메모' }),
+        inT = h('input', { type: 'time', value: cur.inAt || '', 'aria-label': '등원 시각' }), outT = h('input', { type: 'time', value: cur.outAt || '', 'aria-label': '하원 시각' });
+      var setDay = function (lab, status, mark) { var nt = Object.assign({}, cur.note || {}); if (mark) nt.mark = mark; else delete nt.mark;
+        var att = status === '출석' || status === '지각', lm = 0;
+        if (status === '지각' && inT.value) lm = lateInfo(st, inT.value, selDate) || 0;
+        var pt = { status: status, note: nt, reason: memo.value.trim(), inAt: att ? inT.value : '', outAt: att ? outT.value : '', lateMin: lm };
+        if (att) { pt.kind = cur.kind === '자습' ? '자습' : '수업'; pt.makeupDate = ''; if (cur.lesson == null) pt.lesson = true; }
+        if (status === '당일결석') { pt.kind = '수업'; pt.makeupDate = ''; pt.lesson = false; pt.solve = false; pt.test = false; }
+        if (status === '사전결석') { pt.lesson = false; pt.solve = false; pt.test = false; if (mark === '휴강' || mark === '기타') pt.makeupDate = ''; }
+        if (status !== '사전결석') { pt.confirmed = true; pt.confirmedAt = new Date().toISOString(); }
+        patchSess(selDate, st.id, pt); toast(dayLabel(selDate) + ' · ' + lab + '(으)로 저장했습니다.'); render(true); };
+      parts.unshift(h('div', { class: 'editor daystat' }, h('h3', null, dayLabel(selDate) + ' 수업 상태' + (curLab ? ' · 지금: ' + curLab : base ? ' · 기록 없음' : ' · 수업일 아님')),
+        h('div', { class: 'row' }, field('등원 시각', inT), field('하원 시각', outT), field('사유 · 메모', memo)),
+        h('div', { class: 'seg marks', role: 'group', 'aria-label': '수업 상태' }, DAY_MARKS.map(function (m) { var on = cur.status === m[1] && markOf(cur) === m[2] && (m[1] !== '사전결석' || !!m[2]);
+          return h('button', { type: 'button', class: 'btn', 'aria-pressed': on ? 'true' : 'false', onclick: function () { setDay(m[0], m[1], m[2]); } }, m[0]); })),
+        h('div', { class: 'row' }, cur.status ? h('button', { type: 'button', class: 'btn', onclick: function () { var nt = Object.assign({}, cur.note || {}); delete nt.mark; patchSess(selDate, st.id, { status: '', reason: '', makeupDate: '', inAt: '', outAt: '', lateMin: 0, lesson: null, solve: null, test: null, confirmed: false, note: nt }); toast(dayLabel(selDate) + ' 기록을 지웠습니다.'); render(true); } }, '기록 지우기') : null,
+          cur.status ? h('button', { type: 'button', class: 'btn', onclick: function () { var pt = { reason: memo.value.trim() }; if (cur.status === '출석' || cur.status === '지각') { pt.inAt = inT.value; pt.outAt = outT.value; } patchSess(selDate, st.id, pt); toast('시각과 메모를 저장했습니다.'); render(true); } }, '시각 · 메모만 저장') : null),
+        h('p', { class: 'small' }, '출석 · 지각 · 결석은 회차에 들어갑니다. 휴강 · 보강 예정 · 병결 · 기타는 회차에 들어가지 않고, 보강 예정과 병결은 보강 대상으로 표시됩니다. 지난 날짜도 고칠 수 있고, 수업일이 아닌 날에 출석을 고르면 추가 수업으로 기록됩니다.')));
+    }
     if (base) {
       var reason = h('input', { type: 'text', value: cur.status === '사전결석' ? (cur.reason || '') : '', placeholder: '예: 학교 행사' }), to = h('input', { type: 'date', value: moved || '' }), auto = nextMakeupDay(selDate);
       parts.push(h('form', { class: 'editor', onsubmit: function (e) { e.preventDefault();
@@ -992,7 +1018,7 @@ function planParts(st) {
     editor = h('div', { class: 'col' }, parts);
   }
   var calCard = h('div', { class: 'card' }, h('h2', null, '수업 달력'),
-    h('p', { class: 'small' }, '시각이 표시된 날이 수업일이고, "시작"은 회차 시작일입니다. 날짜를 누르면 테스트일로 지정하거나, 수업일이면 보강 사유와 보강일을 정할 수 있습니다.' + (makeupLabel() ? ' 지정 보강일: ' + makeupLabel() : '')),
+    h('p', { class: 'small' }, '시각이 표시된 날이 수업일이고, "시작"은 회차 시작일입니다. 날짜를 누르면 그날의 수업 상태(출석 · 결석 · 휴강 · 보강 예정 · 병결 · 기타)를 고치거나, 테스트일 · 보강일을 정할 수 있습니다. 지난 날짜도 고칠 수 있습니다.' + (makeupLabel() ? ' 지정 보강일: ' + makeupLabel() : '')),
     calendar(st, ym, function (ds) { UI.calSel = UI.calSel === ds ? '' : ds; render(true); }), editor);
 
   /* 주간 스케줄 */
@@ -1234,7 +1260,7 @@ function viewParent() {
   var items = ss.map(function (s) { var self = s.kind === '자습', counted = s.status !== '사전결석' && !self; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
     function stage(k, label) { return att ? h('span', { class: 'chip' + (s[k] ? '' : ' off') }, label + (s[k] ? '' : ' 미참석')) : null; }
     var day = S.days.get(s.date) || {}, nt = s.note || {};
-    return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, self ? '자습' : counted ? n + '회차' : '보강 대상'), h('b', null, dayLabel(s.date)), h('span', { class: 'small' }, s.inAt ? (s.inAt + (s.outAt ? '–' + s.outAt : ' 입실')) : ''), h('span', { class: 'chip' + (s.status === '출석' ? '' : s.status === '지각' ? ' warn' : ' mute') }, s.status + ((s.makeup || isMakeupDate(st.id, s.date)) && s.status !== '사전결석' ? ' · 보강' : '')), !self && !s.confirmed && s.status !== '사전결석' ? h('span', { class: 'chip warn' }, '확인 대기') : null),
+    return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, self ? '자습' : counted ? n + '회차' : markOf(s) === '휴강' ? '휴강' : markOf(s) === '기타' ? '기타' : '보강 대상'), h('b', null, dayLabel(s.date)), h('span', { class: 'small' }, s.inAt ? (s.inAt + (s.outAt ? '–' + s.outAt : ' 입실')) : ''), h('span', { class: 'chip' + (s.status === '출석' ? '' : s.status === '지각' ? ' warn' : ' mute') }, statLabel(s) + ((s.makeup || isMakeupDate(st.id, s.date)) && s.status !== '사전결석' ? ' · 보강' : '')), !self && !s.confirmed && s.status !== '사전결석' ? h('span', { class: 'chip warn' }, '확인 대기') : null),
       h('div', { class: 'sl' }, s.status === '지각' && s.lateMin ? h('span', { class: 'late' }, s.lateMin + '분 지각') : null, stage('lesson', '수업'), S.settings.showSolve ? stage('solve', '문제풀이') : null, S.settings.showTest ? stage('test', '테스트') : null),
       s.reason ? h('div', { class: 'small' }, '사유 · ' + s.reason) : null, s.status === '사전결석' && s.makeupDate ? h('div', { class: 'small' }, '보강일 · ' + dayLabel(s.makeupDate)) : null, day.unit ? h('div', { class: 'small' }, '반 진도 · ' + day.unit + (day.hw ? ' · 숙제 ' + day.hw : '')) : null,
       nt.progress ? h('div', null, '진도 · ' + nt.progress) : null,

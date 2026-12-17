@@ -396,5 +396,8 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .pickbar{margin:4px 0}
 .qrcard .qrimg{display:block;width:100%;max-width:320px;height:auto;margin:10px auto;border:1px solid var(--line);border-radius:14px}
 .qrcard a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.daystat .marks{display:flex;flex-wrap:wrap;gap:8px}
+.daystat .marks .btn{flex:1 1 86px;white-space:nowrap}
+.cal .tag.off{background:#EEE7DA;color:#6B4E16}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
