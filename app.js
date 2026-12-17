@@ -637,6 +637,17 @@ function payBox(st, ym, label) { var paid = S.tuition.get(ym + '_' + st.id), on 
   if (!on || !isAdmin()) return box;
   var dt = h('input', { type: 'date', class: 'paydate', value: paid.at || '', max: today(), 'aria-label': st.name + ' ' + label + ' 결제일', onchange: function () { if (!dt.value) { dt.value = paid.at || ''; return; } save({ sid: st.id, ym: ym, paid: true, at: dt.value }); toast(st.name + ' ' + label + ' 결제일을 ' + dayLabel(dt.value) + '(으)로 바꿨습니다.'); } });
   return h('div', { class: 'payline' }, box, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '결제일'), dt)); }
+/* 수업료 화면에서 회차 시작일 고치기: 그 달 스케줄의 시작일(며칠)을 바꿉니다. 이후 달에도 같은 날짜가 이어집니다. */
+function cycleBox(st, ym) { var pl = planFor(st.id, ym); if (!isAdmin()) return null;
+  if (pl.billing === 'month') return h('div', { class: 'payline cyc' }, h('span', { class: 'small' }, '회차 시작일 · 매월 1일 결제 (학생 > 스케줄에서 "회차 기준 결제"로 바꾸면 날짜를 정할 수 있습니다)'));
+  var dt = h('input', { type: 'date', class: 'paydate', value: pl.cycleStart, min: ym + '-01', max: ym + '-' + pad2(dim(ym)), 'aria-label': st.name + ' 회차 시작일', onchange: function () {
+    if (!dt.value || dt.value.slice(0, 7) !== ym) { dt.value = pl.cycleStart; toast((+ym.slice(5)) + '월 안의 날짜로 정해 주세요.'); return; }
+    if (dt.value === pl.cycleStart) return;
+    var bp = bestPlan(st.id, ym), raw = Object.assign({}, bp.data || {}); if (bp.ym !== ym) delete raw.tests;
+    raw.billing = 'cycle'; raw.startDay = +dt.value.slice(8);
+    S.plans.set(st.id + '_' + ym, raw); chain('p' + st.id + '_' + ym, function () { return API.savePlan(st.id, ym, raw); });
+    toast(st.name + ' 회차 시작일을 ' + dayLabel(dt.value) + '(으)로 바꿨습니다.'); render(true); } });
+  return h('div', { class: 'payline cyc' }, h('label', { class: 'paydt' }, h('span', { class: 'small' }, '회차 시작일'), dt), h('span', { class: 'small' }, '~ ' + dayLabel(ymdOf(new Date(+cycleEnd(st.id, ym).slice(0, 4), +cycleEnd(st.id, ym).slice(5, 7) - 1, +cycleEnd(st.id, ym).slice(8) - 1))) + '까지')); }
 function dueCell(st) { var d = payDue(st.id); if (!d) return null;
   return h('div', { class: 'col' }, h('span', { class: 'chip warn' }, '결제 안내 중' + (d.next && !d.started ? ' · 다음 수업 ' + dayLabel(d.next.date) : '')), payBox(st, d.ym, (+d.ym.slice(5)) + '월 회차')); }
 /* ---------- 등록 동의 (수강료 · 수업시간 · 수강료 반환 기준 · 개인정보 수집·이용) ----------
@@ -940,9 +951,9 @@ function viewFees() {
   var dues = list.filter(function (st) { return payDue(st.id); });
   var pushAll = dues.length && API.pushSupported ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '결제 안내 대상 ' + dues.length + '명'), h('div', { class: 'small' }, '학부모 휴대폰으로 결제 안내 알림을 보냅니다. 누를 때마다 한 번씩 갑니다.')),
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.delId !== 'pushall') { UI.delId = 'pushall'; toast('한 번 더 누르면 대상 ' + dues.length + '명의 학부모에게 알림을 보냅니다.'); return; } UI.delId = ''; sendDuePush(dues); } }, '대상 전체에 보내기'))) : null;
-  return [h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
+  return [h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 다음 달에도 같은 날짜로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
     return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (planFee(pl) ? ' · ' + planFee(pl) : ''))),
-      payBox(st, ym, (+ym.slice(5)) + '월 회차'), dueCell(st),
+      cycleBox(st, ym), payBox(st, ym, (+ym.slice(5)) + '월 회차'), dueCell(st),
       payDue(st.id) && API.pushSupported ? h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: function () { sendDuePush([st]); } }, '앱 알림 보내기')) : null); }));
 }
 
