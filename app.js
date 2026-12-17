@@ -755,7 +755,7 @@ function enrollFacts(st, id) { /* 학생별로 자동으로 채워지는 내용 
   return [];
 }
 function consentCard(st, preview) {
-  var docs = enrollDocs(), boxes = {}, who = h('input', { type: 'text', value: (ME && ME.name ? String(ME.name).replace(/ ?학부모$/, '') : ''), placeholder: '예: 홍길동' });
+  var docs = enrollDocs(), boxes = {}, who = h('input', { type: 'text', value: (!preview && ME && ME.role === 'parent' && ME.name ? String(ME.name).replace(/ ?학부모$/, '') : ''), placeholder: '예: 홍길동' });
   function submit(e) { e.preventDefault(); if (preview || UI.busy) return;
     var miss = docs.filter(function (d) { return !boxes[d.id].checked; });
     if (miss.length) { toast('"' + miss[0].title + '" 항목을 확인하고 동의해 주세요.'); return; }
