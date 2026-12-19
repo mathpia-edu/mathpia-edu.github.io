@@ -430,5 +430,12 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .cycnav .between{gap:8px;align-items:center}
 .cycnav b{text-align:center;flex:1}
 .cycnav>.btn{align-self:center}
+.stustat{margin-top:12px}
+.stustat .tile{background:rgba(255,255,255,.75)}
+.stustat .tile.warn b{color:#b42318}
+.stustat .stuper{grid-column:1/-1}
+.bkbar{border-left:4px solid #ff4f93}
+.bkbar .between{gap:10px;align-items:center}
+.pnote{background:#f6f8fc}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

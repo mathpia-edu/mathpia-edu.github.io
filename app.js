@@ -236,10 +236,10 @@ function effStart(sid, ym, depth) { var key = 's' + sid + ym; if (CY[key]) retur
   CY[key] = r; return r; }
 function cycleEnd(sid, ym) { return effStart(sid, ymAdd(ym, 1)); }
 /* 회차 고르기: 매월 결제 학생은 달을, 회차 결제 학생은 앞 · 뒤 회차를 고릅니다. */
-function cycleNav(st, ym, label, monInput, set) { var pl = planFor(st.id, ym); if (pl.billing === 'month') return field(label, monInput);
+function cycleNav(st, ym, label, monInput, set, minEnd) { var pl = planFor(st.id, ym); if (pl.billing === 'month') return field(label, monInput);
   var f = firstPlanYm(st.id), cur = cycleYmOf(st.id, today());
   return h('div', { class: 'cycnav' }, h('div', { class: 'lab' }, '회차 (' + pl.count + '회가 끝나면 다음 회차로 이어집니다)'),
-    h('div', { class: 'between' }, h('button', { type: 'button', class: 'btn sm', disabled: !!(f && ym <= f), onclick: function () { set(ymAdd(ym, -1)); } }, '‹ 이전'),
+    h('div', { class: 'between' }, h('button', { type: 'button', class: 'btn sm', disabled: !!((f && ym <= f) || (minEnd && cycleEnd(st.id, ymAdd(ym, -1)) <= minEnd)), onclick: function () { set(ymAdd(ym, -1)); } }, '‹ 이전'),
       h('b', null, cycleRange(st.id, ym) + (ym === cur ? ' · 이번 회차' : '')),
       h('button', { type: 'button', class: 'btn sm', onclick: function () { set(ymAdd(ym, 1)); } }, '다음 ›')),
     ym !== cur ? h('button', { type: 'button', class: 'btn sm', onclick: function () { set(cur); } }, '이번 회차로') : null); }
@@ -561,13 +561,14 @@ function viewHome() {
     hubBtn('학생', '담당 학생 ' + list.length + '명 · 수업 달력, 보강', 0, function () { go('students', { addStudent: false }); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학원 공지 보기', 0, function () { go('notices', { noticeEdit: '' }); }))];
   var pend = S.members.filter(function (m) { return m.status === 'pending'; }).length, cons = S.consults.filter(function (c) { return !c.done; }).length, due = dueCount();
-  return [h('div', { class: 'hub' },
+  backupAuto();
+  return [backupBanner(), h('div', { class: 'hub' },
     hubBtn('오늘 수업', dayLabel(d) + ' · 수업 ' + todayN + '명 · 기록 ' + doneN + '명' + (waitN ? ' · 확정 전 ' + waitN + '명' : '') + (pastN ? ' · 지난 수업 확정 전 ' + pastN + '건' : ''), waitN + pastN, function () { go('today', { date: d, openSid: '', pickSid: '' }); }),
     hubBtn('의견 교류', newComments() ? '선생님의 새 의견 ' + newComments() + '건' : '선생님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', list.length + '명 · 등록, 스케줄, 달력, 보강' + (list.filter(needConsent).length ? ' · 등록 동의 대기 ' + list.filter(needConsent).length + '명' : ''), list.filter(needConsent).length, function () { go('students', { addStudent: false, prefill: null }); }),
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학부모에게 알릴 글 쓰기', 0, function () { go('notices', { noticeEdit: '' }); }),
-    hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (S.settings.showInquiry ? ' · 새 문의 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
+    hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (S.settings.showInquiry ? ' · 새 마음전하기 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
     hubBtn('설정', '기본 설정, 수업료 표, 반, 교재, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
 }
 
@@ -735,6 +736,18 @@ function cycleBox(st, ym) { var pl = planFor(st.id, ym); if (!isAdmin()) return 
 /* 수업료 결제 여부 표시 (원장만) */
 function paidChip(st) { if (!isAdmin()) return null; var on = isPaid(st.id, cycleYmOf(st.id, today())); return h('span', { class: 'chip paychip' + (on ? ' paid' : ' unpaid') }, on ? '결제' : '미결제'); }
 /* "이번 회차 5 / 8회 (6회차 예정)" : 다음에 할 수업이 몇 회차인지 함께 보여 줍니다. */
+/* 학생 화면 요약: 수업 차수 · 보강 예정 · 지각 · 다음 수업 */
+function stuStats(st, ym) { var pl = planFor(st.id, ym), ss = monthSessions(st.id, ym), c = counts(ss), used = c.done + (c.pending || 0);
+  var owed = ss.filter(function (x) { if (x.status !== '사전결석' || x.kind === '자습') return false; var mp = markParts(markOf(x)); return !((mp.base === '휴강' || mp.base === '기타') && !mp.mk) || !!x.makeupDate; });
+  var noDate = owed.filter(function (x) { return !x.makeupDate; }), set = owed.filter(function (x) { return x.makeupDate && !(getSess(x.makeupDate, st.id) && /출석|지각/.test(getSess(x.makeupDate, st.id).status || '')); });
+  var absent = ss.filter(function (x) { return x.status === '당일결석'; }).length, nx = nextClass(st.id);
+  function tile(lab, big, sub, cls) { return h('div', { class: 'tile' + (cls ? ' ' + cls : '') }, h('span', { class: 'small' }, lab), h('b', null, big), sub ? h('span', { class: 'small' }, sub) : null); }
+  return h('div', { class: 'tiles four stustat' },
+    tile('수업 차수', c.done + ' / ' + pl.count + '회', used >= pl.count ? '이번 회차 완료' : '다음 ' + (used + 1) + '회차' + (c.pending ? ' · 확정 전 ' + c.pending : '')),
+    tile('보강 예정', (noDate.length + set.length) + '회', noDate.length || set.length ? [noDate.length ? '날짜 미정 ' + noDate.length : '', set.length ? set.map(function (x) { return dayLabel(x.makeupDate); }).join(', ') : ''].filter(Boolean).join(' · ') : '없음', noDate.length ? 'warn' : ''),
+    tile('지각 · 결석', c.late + ' · ' + absent + '회', (c.extra ? '추가 수업(보충) ' + c.extra + '회' : '') || (c.self ? '자습 ' + c.self + '회' : '')),
+    tile('다음 수업', nx ? dayLabel(nx.date) : '없음', nx ? (nx.time || '') + (isMakeupDate(st.id, nx.date) ? ' 보강' : '') : ''),
+    h('div', { class: 'small stuper' }, (pl.billing === 'month' ? (+ym.slice(5)) + '월' : '이번 회차 ' + cycleRange(st.id, ym)) + (pl.billing === 'month' ? '' : ' · 남은 수업 ' + Math.max(0, pl.count - used) + '회'))); }
 function cycleText(c, pl) { var used = c.done + (c.pending || 0), bits = [];
   bits.push(used >= pl.count ? '회차 완료' : (used + 1) + '회차 예정'); if (c.pending) bits.push('확정 전 ' + c.pending + '회');
   return '이번 회차 ' + c.done + ' / ' + pl.count + '회 (' + bits.join(' · ') + ')'; }
@@ -843,13 +856,14 @@ function viewStudent() {
     if (sec === 'cal') { var tp = planParts(st); return [backBar(st.name, open(''), '수업 달력'), tp.month, tp.cal]; }
     if (sec === 'report') return [backBar(st.name, open(''), '월말 종합 의견'), reportForm(st)];
     return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')),
-        h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), cycleText(c, pl)].filter(Boolean).map(function (t) { return h('span', null, t); }))),
+        h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), cycleText(c, pl)].filter(Boolean).map(function (t) { return h('span', null, t); })), stuStats(st, cym)),
       h('div', { class: 'card' }, h('h2', null, '과정과 교재'), pl.courses.length ? h('ul', { class: 'sess' }, pl.courses.map(function (co) { return h('li', null, h('b', null, co.name || ''), h('span', { class: 'small' }, [co.book1, co.book2, co.book3].filter(Boolean).join(' · ') + (co.progress != null && co.progress !== '' ? ' · 진도율 ' + co.progress + '%' : ''))); })) : h('p', { class: 'small' }, '등록된 과정이 없습니다.')),
       h('div', { class: 'hub' }, hubBtn('오늘 수업 기록', '출석, 진도, 태도, 과제, 의견, 시험지', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }), hubBtn('수업 달력', '출석 기록 보기 · 보강일 지정', 0, open('cal')), hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')))]; }
   if (!sec) return [h('div', { class: 'card hero lv-' + (levelOf(st.id, cym) || '') }, h('h2', { class: 'between herohead' }, h('span', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')), paidChip(st)),
       LEVEL_NAME[levelOf(st.id, cym)] ? h('div', null, h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, cym)])) : null,
       h('div', { class: 'meta' }, [pl.cls ? pl.cls.name : '', daysLabel(pl), cycleText(c, pl), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
       h('div', { class: 'meta' }, [st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '', '학부모 계정 ' + (parents || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
+      stuStats(st, cym),
       isAdmin() ? S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? h('div', { class: 'parentapp' }, h('span', { class: 'small' }, m.name), memberApp(m)) : null; }) : null),
     payNote(st, true),
     h('div', { class: 'hub two' },
@@ -1030,47 +1044,51 @@ function parentNotices() {
         open ? h('p', { class: 'pre' }, n.body || '(내용 없음)') : null); })),
     S.notices.length > 3 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.noticeAll = !UI.noticeAll; render(true); } }, UI.noticeAll ? '접기' : '지난 공지 ' + (S.notices.length - 3) + '건 더 보기') : null);
 }
-/* ---------- 1:1 문의 (설정에서 켰을 때만 학부모 화면에 보입니다) ---------- */
+/* ---------- 마음전하기 (예전 이름: 1:1 문의 · 설정에서 켰을 때만 학부모 화면에 보입니다) ---------- */
 function parentInquiry(st) {
   if (!S.settings.showInquiry || isAdmin()) return null;
-  var body = h('textarea', { rows: '4', placeholder: '원장님께 남길 내용을 적어 주세요.' });
-  return h('div', { class: 'card' }, h('h2', null, '1:1 문의'),
+  var body = h('textarea', { rows: '4', placeholder: '원장님께 전하고 싶은 마음을 적어 주세요.' });
+  return h('div', { class: 'card' }, h('h2', null, '마음전하기'),
     h('form', { class: 'col', onsubmit: function (e) { e.preventDefault(); var t = body.value.trim(); if (!t || UI.busy) return; UI.busy = true;
-        API.inquirySubmit({ student_id: st ? st.id : null, body: t }).then(function () { return API.inquiries(); }).then(function (l) { S.inquiries = l; UI.busy = false; toast('문의를 남겼습니다. 원장님이 확인한 뒤 답변드립니다.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
-      field('문의 내용', body), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '문의 남기기'))),
-    S.inquiries.length ? h('ul', { class: 'sess' }, S.inquiries.map(function (q) { return h('li', null, h('span', { class: 'small' }, dayLabel(dateOf(q.created_at)) + ' · ' + (q.reply ? '답변 완료' : '답변 대기')), h('p', { class: 'pre' }, q.body), q.reply ? h('p', { class: 'pre reply' }, '원장님 답변: ' + q.reply) : null); })) : null);
+        API.inquirySubmit({ student_id: st ? st.id : null, body: t }).then(function () { return API.inquiries(); }).then(function (l) { S.inquiries = l; UI.busy = false; toast('마음을 전했습니다. 원장님이 확인합니다.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
+      field('전하고 싶은 말', body), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '마음 전하기'))),
+    S.inquiries.length ? h('ul', { class: 'sess' }, S.inquiries.map(function (q) { return h('li', null, h('span', { class: 'small' }, dayLabel(dateOf(q.created_at)) + ' · ' + (q.reply ? '원장님 답글 있음' : '전달됨')), h('p', { class: 'pre' }, q.body), q.reply ? h('p', { class: 'pre reply' }, '원장님 답글: ' + q.reply) : null); })) : null);
 }
 function viewInquiries() {
-  if (!S.inquiries.length) return [h('div', { class: 'card' }, h('h2', null, '1:1 문의가 없습니다'), h('p', { class: 'small' }, S.settings.showInquiry ? '학부모가 남긴 문의가 여기에 보입니다.' : '지금은 학부모 화면에 문의 버튼이 숨겨져 있습니다. "설정 > 기본 설정"에서 켤 수 있습니다.'))];
-  return S.inquiries.map(function (q) { var m = S.members.filter(function (x) { return x.id === q.member_id; })[0], st = S.students.get(q.student_id), rep = h('textarea', { rows: '3', placeholder: '답변을 적어 주세요.' }); rep.value = q.reply || '';
-    return h('div', { class: 'card' }, h('div', { class: 'sl' }, h('h2', null, (m ? m.name : '학부모')), h('span', { class: 'chip' + (q.reply ? '' : ' warn') }, q.reply ? '답변 완료' : '새 문의'), h('span', { class: 'small' }, dayLabel(dateOf(q.created_at)) + (st ? ' · ' + st.name : ''))),
-      h('p', { class: 'pre' }, q.body), field('답변', rep),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { var t = rep.value.trim(); if (!t) { toast('답변을 적어 주세요.'); return; } API.inquiryReply(q.id, t).then(function () { q.reply = t; toast('답변을 저장했습니다.'); render(true); }, fail); } }, q.reply ? '답변 고치기' : '답변 저장'),
-        h('button', { type: 'button', class: 'btn', onclick: function () { if (UI.delId !== q.id) { UI.delId = q.id; toast('한 번 더 누르면 이 문의를 삭제합니다.'); return; } UI.delId = ''; API.inquiryDelete(q.id).then(function () { S.inquiries = S.inquiries.filter(function (x) { return x.id !== q.id; }); render(true); }, fail); } }, '삭제'))); });
+  if (!S.inquiries.length) return [h('div', { class: 'card' }, h('h2', null, '받은 마음전하기가 없습니다'), h('p', { class: 'small' }, S.settings.showInquiry ? '학부모가 전한 글이 여기에 보입니다.' : '지금은 학부모 화면에 마음전하기가 숨겨져 있습니다. "설정 > 기본 설정"에서 켤 수 있습니다.'))];
+  return S.inquiries.map(function (q) { var m = S.members.filter(function (x) { return x.id === q.member_id; })[0], st = S.students.get(q.student_id), rep = h('textarea', { rows: '3', placeholder: '답글을 적어 주세요. (적지 않아도 됩니다)' }); rep.value = q.reply || '';
+    return h('div', { class: 'card' }, h('div', { class: 'sl' }, h('h2', null, (m ? m.name : '학부모')), h('span', { class: 'chip' + (q.reply ? '' : ' warn') }, q.reply ? '답글 완료' : '새 글'), h('span', { class: 'small' }, dayLabel(dateOf(q.created_at)) + (st ? ' · ' + st.name : ''))),
+      h('p', { class: 'pre' }, q.body), field('답글', rep),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { var t = rep.value.trim(); if (!t) { toast('답글을 적어 주세요.'); return; } API.inquiryReply(q.id, t).then(function () { q.reply = t; toast('답글을 저장했습니다.'); render(true); }, fail); } }, q.reply ? '답글 고치기' : '답글 저장'),
+        h('button', { type: 'button', class: 'btn', onclick: function () { if (UI.delId !== q.id) { UI.delId = q.id; toast('한 번 더 누르면 이 글을 삭제합니다.'); return; } UI.delId = ''; API.inquiryDelete(q.id).then(function () { S.inquiries = S.inquiries.filter(function (x) { return x.id !== q.id; }); render(true); }, fail); } }, '삭제'))); });
 }
 
 /* ---------- 원장님: 수업료 ---------- */
 /* ---------- 엑셀(.xlsx) 내려받기: 다른 프로그램 없이 이 앱 안에서 파일을 만듭니다 ---------- */
 function xlsxBlob(sheetName, rows, widths) {
+  /* xlsxBlob([{ name, rows, widths }, ...]) 처럼 시트를 여러 장 넣을 수 있습니다. */
+  var sheets = Array.isArray(sheetName) ? sheetName : [{ name: sheetName, rows: rows, widths: widths }];
   var enc = new TextEncoder(), crcT = [], n, k, c;
   for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
   function crc(b) { var x = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) x = crcT[(x ^ b[i]) & 255] ^ (x >>> 8); return (x ^ 0xFFFFFFFF) >>> 0; }
   function esc(v) { return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function col(i) { var t = ''; i++; while (i > 0) { var m = (i - 1) % 26; t = String.fromCharCode(65 + m) + t; i = (i - m - 1) / 26; } return t; }
-  var body = rows.map(function (r, ri) { return '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) { var ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
-    if (v == null || v === '') return '';
-    if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + (ri === 0 ? st : ' s="2"') + '><v>' + v + '</v></c>';
-    return '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>'; }).join('') + '</row>'; }).join('');
-  var cols = '<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
   var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  function sheetXml(sh) {
+    var body = sh.rows.map(function (r, ri) { return '<row r="' + (ri + 1) + '">' + r.map(function (v, ci) { var ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+      if (v == null || v === '') return '';
+      if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + (ri === 0 ? st : ' s="2"') + '><v>' + v + '</v></c>';
+      return '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(String(v).slice(0, 32000)) + '</t></is></c>'; }).join('') + '</row>'; }).join('');
+    var w = sh.widths || [], cols = w.length ? '<cols>' + w.map(function (x, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + x + '" customWidth="1"/>'; }).join('') + '</cols>' : '';
+    return X + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + cols + '<sheetData>' + body + '</sheetData></worksheet>'; }
+  function nameOf(sh, i) { return esc(String(sh.name || ('시트' + (i + 1))).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31)); }
   var files = [
-    ['[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ['[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map(function (sh, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
     ['_rels/.rels', X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', X + '<workbook xmlns="' + NS + '" xmlns:r="' + R + '"><sheets><sheet name="' + esc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
-    ['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
-    ['xl/styles.xml', X + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDF2FF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'],
-    ['xl/worksheets/sheet1.xml', X + '<worksheet xmlns="' + NS + '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + cols + '<sheetData>' + body + '</sheetData></worksheet>']
-  ];
+    ['xl/workbook.xml', X + '<workbook xmlns="' + NS + '" xmlns:r="' + R + '"><sheets>' + sheets.map(function (sh, i) { return '<sheet name="' + nameOf(sh, i) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', X + '<Relationships xmlns="' + P + '">' + sheets.map(function (sh, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', X + '<styleSheet xmlns="' + NS + '"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDF2FF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>']
+  ].concat(sheets.map(function (sh, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(sh)]; }));
   var parts = [], cen = [], off = 0;
   function u16(v) { return [v & 255, (v >>> 8) & 255]; } function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
   files.forEach(function (f) { var nm = enc.encode(f[0]), d = enc.encode(f[1]), cr = crc(d);
@@ -1095,14 +1113,81 @@ function exportExcel() { if (!isAdmin()) return;
   try { var rows = exportRows(); saveBlob(xlsxBlob('학생 현황', rows, [10, 10, 10, 18, 22, 10, 14, 12, 13, 8, 9, 9, 6, 9, 12, 11, 7, 12, 15, 11, 15]), '매쓰피아_학생현황_' + today() + '.xlsx');
     toast('학생 ' + (rows.length - 1) + '명의 엑셀 파일을 내려받았습니다. 연락처가 들어 있으니 보관에 주의해 주세요.'); } catch (e) { toast('엑셀 파일을 만들지 못했습니다.'); }
 }
+/* 전체 학생의 상세 자료: 학생 현황 · 회차별 요약 · 수업 기록 · 수업료 납부 · 스케줄 · 상담 신청 · 등록 동의 · 복원용 원본 */
+function detailSheets() {
+  var names = {}; S.students.forEach(function (st) { names[st.id] = st.name; });
+  function nm(id) { return names[id] || '(삭제된 학생)'; }
+  function yn(v) { return v === true ? '함' : v === false ? '안 함' : ''; }
+  var sheets = [{ name: '학생 현황', rows: exportRows(), widths: [10, 10, 10, 18, 22, 10, 16, 12, 13, 8, 9, 9, 6, 9, 12, 11, 7, 12, 15, 11, 15] }];
+  /* 회차별 요약 */
+  var cyc = [['이름', '회차', '시작일', '마지막 날', '정한 횟수', '출석(확정)', '확인 대기', '지각', '보강 대상', '보강 완료', '추가 수업(보충)', '자습', '수업료', '납부', '결제일']];
+  studentList().forEach(function (st) { var f = firstPlanYm(st.id) || cycleYmOf(st.id, today()), cur = cycleYmOf(st.id, today());
+    for (var m = f, g = 0; m <= cur && g < 60; m = ymAdd(m, 1), g++) { var pl = planFor(st.id, m), c = counts(monthSessions(st.id, m)), tu = S.tuition.get(m + '_' + st.id);
+      cyc.push([st.name, cycleName(st.id, m), pl.cycleStart, addDay(cycleEnd(st.id, m), -1), pl.count, c.done, c.pending || 0, c.late, c.pre, c.makeup, c.extra || 0, c.self || 0, String(planFee(pl) || ''), tu && tu.paid ? '납부' : '미납', tu && tu.paid ? (tu.at || '') : '']); } });
+  sheets.push({ name: '회차별 요약', rows: cyc, widths: [10, 18, 12, 12, 9, 10, 9, 6, 9, 9, 13, 6, 12, 7, 12] });
+  /* 수업 기록 */
+  var se = [['날짜', '요일', '이름', '구분', '상태', '확정', '지각(분)', '등원', '하원', '보강일', '보강 시각', '사유', '진도수업', '문제풀이', '테스트', '점수', '진도', '태도', '과제 수행', '특이사항', '다음 과제', '선생님 의견', '현재 상황(수동)']];
+  var all = []; S.sessions.forEach(function (v) { all.push(v); }); all.sort(function (a, b) { return a.date === b.date ? (nm(a.sid) < nm(b.sid) ? -1 : 1) : (a.date < b.date ? -1 : 1); });
+  all.forEach(function (x) { var nt = x.note || {}; se.push([x.date, DOW.charAt(dowOf(x.date)), nm(x.sid), x.kind || '수업', statLabel(x) || x.status || '', x.confirmed ? '확정' : (x.status ? '확정 전' : ''), x.lateMin || '', kstTime(x.inAt), kstTime(x.outAt), x.makeupDate || '', nt.mkTime || '', x.reason || '', yn(x.lesson), yn(x.solve), yn(x.test), (x.score == null || x.score === '') ? '' : (isFinite(+x.score) ? +x.score : String(x.score)), nt.progress || '', nt.attitude || '', nt.homework || '', nt.special || '', nt.nextHw || '', x.memo || '', nt.stage || '']); });
+  sheets.push({ name: '수업 기록', rows: se, widths: [12, 5, 10, 7, 14, 8, 8, 8, 8, 12, 9, 16, 9, 9, 8, 7, 24, 8, 10, 24, 24, 30, 12] });
+  /* 수업료 납부 */
+  var tu = [['이름', '회차', '회차 시작일', '납부', '결제일', '수업료']]; var tl = []; S.tuition.forEach(function (t) { tl.push(t); }); tl.sort(function (a, b) { return nm(a.sid) === nm(b.sid) ? (a.ym < b.ym ? -1 : 1) : (nm(a.sid) < nm(b.sid) ? -1 : 1); });
+  tl.forEach(function (t) { var has = S.students.has(t.sid); tu.push([nm(t.sid), has ? cycleName(t.sid, t.ym) : t.ym, has ? effStart(t.sid, t.ym) : '', t.paid ? '납부' : '미납', t.paid ? (t.at || '') : '', has ? String(planFee(planFor(t.sid, t.ym)) || '') : '']); });
+  sheets.push({ name: '수업료 납부', rows: tu, widths: [10, 18, 12, 7, 12, 12] });
+  /* 스케줄 */
+  var pr = [['이름', '저장 위치(회차 번호)', '결제 기준', '회차 시작일', '한 회차 횟수', '수업 요일 · 시각', '과정', '교재', '수업료', '테스트일', '추가 수업', '휴원 기간']]; var pk = []; S.plans.forEach(function (v, k) { pk.push(k); }); pk.sort();
+  pk.forEach(function (k) { var i = k.lastIndexOf('_'), sid = k.slice(0, i), m = k.slice(i + 1), v = S.plans.get(k) || {}; if (!S.students.has(sid)) return; var pl = planFor(sid, m);
+    pr.push([nm(sid), m, pl.billing === 'month' ? '매월 1일' : '회차 기준', pl.cycleStart, pl.count, daysLabel(pl), pl.courses.map(function (c) { return c.name; }).filter(Boolean).join(', '), pl.courses.map(function (c) { return (c.books || []).filter(Boolean).join('/'); }).filter(Boolean).join(', '), String(planFee(pl) || ''),
+      (v.tests || []).map(function (t) { return t.date + (t.name ? ' ' + t.name : ''); }).join(', '), (v.extras || []).map(function (t) { return t.date + ' ' + (t.time || '') + (t.free ? ' 보충' : ' 회차 포함'); }).join(', '), (v.leaves || []).map(function (t) { return (t.name || '휴원') + ' ' + t.from + '~' + t.to; }).join(', ')]); });
+  sheets.push({ name: '스케줄', rows: pr, widths: [10, 12, 10, 12, 9, 26, 20, 26, 12, 26, 30, 26] });
+  /* 상담 신청 */
+  if (S.consults && S.consults.length) { var cr = [['신청일', '학생 이름', '학교 · 학년', '연락처', '문의 내용', '처리', '상담 기록 요약']];
+    S.consults.forEach(function (c) { cr.push([String(c.at || c.created_at || '').slice(0, 10), c.name || c.student || '', [c.school, c.grade].filter(Boolean).join(' '), c.phone ? fmtPhone(c.phone) : '', c.message || c.body || '', c.done ? '완료' : '대기', (function () { try { return consultSummary(c) || ''; } catch (e) { return ''; } })()]); });
+    sheets.push({ name: '상담 신청', rows: cr, widths: [12, 10, 14, 15, 50, 7, 40] }); }
+  /* 등록 동의 */
+  if (S.consents && S.consents.length) { var co = [['이름', '동의한 분', '동의 일시', '동의 항목']];
+    S.consents.forEach(function (c) { co.push([nm(c.sid), c.who || '', String(c.at || '').replace('T', ' ').slice(0, 16), (c.items || []).map(function (x) { return x.title || x.id || x; }).join(', ')]); });
+    sheets.push({ name: '등록 동의', rows: co, widths: [10, 12, 18, 40] }); }
+  /* 복원용 원본: 문제가 생겼을 때 이 시트로 자료를 되살릴 수 있습니다. 고치지 마세요. */
+  var dump = { at: new Date().toISOString(), app: C.APP_NAME, students: [], plans: {}, sessions: [], tuition: [], settings: S.settings, reports: {}, consults: S.consults || [], consents: S.consents || [], notices: S.notices || [], inquiries: S.inquiries || [] };
+  S.students.forEach(function (v) { dump.students.push(v); }); S.plans.forEach(function (v, k) { dump.plans[k] = v; }); S.sessions.forEach(function (v) { dump.sessions.push(v); }); S.tuition.forEach(function (v) { dump.tuition.push(v); }); S.reports.forEach(function (v, k) { dump.reports[k] = v; });
+  var raw = JSON.stringify(dump), rr = [['복원용 원본 (고치지 마세요) · 조각 ' + Math.ceil(raw.length / 30000) + '개']]; for (var q = 0; q < raw.length; q += 30000) rr.push([raw.slice(q, q + 30000)]);
+  sheets.push({ name: '복원용 원본', rows: rr, widths: [120] });
+  return sheets;
+}
+function kstTime(iso) { if (!iso) return ''; var d = new Date(iso); if (isNaN(d)) return String(iso); var k = new Date(d.getTime() + 9 * 3600000); return pad2(k.getUTCHours()) + ':' + pad2(k.getUTCMinutes()); }
+function exportDetail(asBackup) { if (!isAdmin()) return false;
+  try { var sh = detailSheets(); saveBlob(xlsxBlob(sh), (asBackup ? '매쓰피아_백업_' : '매쓰피아_전체자료_') + today() + '.xlsx');
+    if (asBackup) { S.settings = Object.assign({}, S.settings, { backupAt: today() }); API.saveSettings(S.settings).catch(function () {}); try { localStorage.setItem('mp-backup-at', today()); } catch (e) {} }
+    toast((asBackup ? '백업 파일을 내려받았습니다.' : '전체 자료 엑셀 파일을 내려받았습니다.') + ' 연락처와 수업 기록이 들어 있으니 보관에 주의해 주세요.'); return true;
+  } catch (e) { toast('파일을 만들지 못했습니다.'); return false; }
+}
+/* 자동 백업: 정한 주기(기본 7일)가 되면 원장 계정으로 PC에서 앱을 열었을 때 백업 파일을 내려받습니다. 하루 전부터 홈 화면에 미리 알립니다. */
+function backupInfo() { var every = S.settings.backupDays == null ? 7 : +S.settings.backupDays, last = S.settings.backupAt || '';
+  if (!every) return { every: 0, last: last, left: null, next: '' };
+  if (!last) return { every: every, last: '', left: 0, next: today() };
+  var next = addDay(last, every), a = today().split('-'), b = next.split('-'), left = Math.round((new Date(+b[0], +b[1] - 1, +b[2]) - new Date(+a[0], +a[1] - 1, +a[2])) / 86400000);
+  return { every: every, last: last, left: left, next: next }; }
+function isPc() { try { return window.innerWidth >= 900 && !(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; } }
+function backupBanner() { if (!isAdmin()) return null; var b = backupInfo(); if (!b.every || b.left == null || b.left > 1) return null;
+  var msg = !b.last ? '아직 백업한 적이 없습니다.' : b.left === 1 ? '내일(' + dayLabel(b.next) + ') 자동 백업 예정입니다.' : b.left === 0 ? '오늘은 백업하는 날입니다.' : '백업할 날이 ' + (-b.left) + '일 지났습니다.';
+  return h('div', { class: 'card bkbar' }, h('div', { class: 'between' }, h('div', null, h('b', null, '자료 백업 알림'), h('div', { class: 'small' }, msg + (b.last ? ' 마지막 백업 ' + dayLabel(b.last) + ' · ' + b.every + '일마다' : '') + (b.left <= 0 ? (isPc() ? ' PC에서는 화면을 한 번 누르면 백업 파일이 자동으로 내려받아집니다.' : ' 휴대폰에서는 자동으로 받지 않습니다. PC에서 앱을 열거나 아래 버튼을 눌러 주세요.') : ''))),
+    h('button', { type: 'button', class: 'btn sm pri', 'data-nobackup': '1', onclick: function () { exportDetail(true); render(true); } }, '지금 백업'))); }
+var BK_ARMED = false;
+function backupAuto() { if (BK_ARMED || !isAdmin() || !isPc()) return; var b = backupInfo(); if (!b.every || b.left == null || b.left > 0) return;
+  try { if (localStorage.getItem('mp-backup-at') === today()) return; } catch (e) {}
+  BK_ARMED = true;
+  document.addEventListener('click', function once(ev) { document.removeEventListener('click', once, true); BK_ARMED = false;
+    if (!isAdmin()) return; var t = ev.target; if (t && t.closest && t.closest('[data-nobackup]')) return; var bb = backupInfo(); if (!bb.every || bb.left > 0) return;
+    setTimeout(function () { if (exportDetail(true)) render(true); }, 300); }, true); }
 function viewFees() {
   var list = studentList(); if (!list.length) return [emptyStudents()];
   list.sort(function (a, b) { return (payDue(a.id) ? 0 : 1) - (payDue(b.id) ? 0 : 1); });
   var dues = list.filter(function (st) { return payDue(st.id); });
   var pushAll = dues.length && API.pushSupported ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '결제 안내 대상 ' + dues.length + '명'), h('div', { class: 'small' }, '학부모 휴대폰으로 결제 안내 알림을 보냅니다. 누를 때마다 한 번씩 갑니다.')),
     h('button', { type: 'button', class: 'btn pri sm', onclick: function () { if (UI.delId !== 'pushall') { UI.delId = 'pushall'; toast('한 번 더 누르면 대상 ' + dues.length + '명의 학부모에게 알림을 보냅니다.'); return; } UI.delId = ''; sendDuePush(dues); } }, '대상 전체에 보내기'))) : null;
-  var xl = isAdmin() ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '엑셀로 내려받기'), h('div', { class: 'small' }, '모든 학생의 이번 회차, 수업료, 납부 여부 · 결제일, 휴대폰 번호를 엑셀 파일 한 장으로 받습니다.')),
-    h('button', { type: 'button', class: 'btn sm', onclick: exportExcel }, '엑셀 파일 받기'))) : null;
+  var xl = isAdmin() ? h('div', { class: 'card' }, h('div', { class: 'between' }, h('div', null, h('b', null, '엑셀로 내려받기'), h('div', { class: 'small' }, '"학생 현황"은 이번 회차 요약 한 장, "전체 자료(상세)"는 학생 현황 · 회차별 요약 · 수업 기록 · 수업료 납부 · 스케줄 · 상담 · 등록 동의까지 모두 담습니다.')),
+    h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: exportExcel }, '학생 현황'), h('button', { type: 'button', class: 'btn sm pri', onclick: function () { exportDetail(false); } }, '전체 자료(상세)')))) : null;
   return [xl, h('p', { class: 'small' }, '체크하면 납부 확인으로 저장되고 학부모 화면에도 바로 반영됩니다. 회차 시작일을 바꾸면 그 날짜부터 한 달이 한 회차가 되고, 정해진 횟수가 끝나면 그다음 날부터 다음 회차가 저절로 이어집니다.'), pushAll].concat(list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym), c = counts(monthSessions(st.id, ym));
     return h('div', { class: 'card stu' }, h('div', { class: 'between' }, h('b', { class: 'stu-n' }, st.name), h('span', { class: 'small' }, c.done + ' / ' + pl.count + '회' + (planFee(pl) ? ' · ' + planFee(pl) : ''))),
       cycleBox(st, ym), payBox(st, ym, cycleName(st.id, ym)), dueCell(st),
@@ -1114,7 +1199,7 @@ function viewInbox() {
   var pend = S.members.filter(function (m) { return m.status === 'pending'; }).length, cons = S.consults.filter(function (c) { return !c.done; }).length, tab = UI.inboxTab === 'consults' ? 'consults' : 'members';
   function t(k, label, n) { return h('button', { type: 'button', class: 'btn', 'aria-pressed': tab === k ? 'true' : 'false', onclick: function () { UI.inboxTab = k; UI.delId = ''; render(true); } }, label + (n ? ' ' + n : '')); }
   var inqOn = !!S.settings.showInquiry || S.inquiries.length > 0; if (UI.inboxTab === 'inq' && inqOn) tab = 'inq';
-  return [h('div', { class: 'kids', role: 'group', 'aria-label': '신청 종류' }, t('members', '가입 승인', pend), t('consults', '상담 신청', cons), inqOn ? t('inq', '1:1 문의', openInq()) : null)].concat(tab === 'members' ? viewMembers() : tab === 'inq' ? viewInquiries() : viewConsults());
+  return [h('div', { class: 'kids', role: 'group', 'aria-label': '신청 종류' }, t('members', '가입 승인', pend), t('consults', '상담 신청', cons), inqOn ? t('inq', '마음전하기', openInq()) : null)].concat(tab === 'members' ? viewMembers() : tab === 'inq' ? viewInquiries() : viewConsults());
 }
 
 /* ---------- 수업 달력 (원장님: 날짜를 눌러 보강 지정 / 학부모: 보기 전용) ---------- */
@@ -1455,6 +1540,8 @@ function viewPad() {
 }
 
 /* ---------- 학부모 화면 ---------- */
+/* 학부모에게 보여 주는 학습 데이터의 가장 오래된 날짜: 오늘부터 한 달 전. 그 이전 것은 화면에 나오지 않습니다. */
+function parentSince() { var q = today().split('-'), d = new Date(+q[0], +q[1] - 2, +q[2]); if (d.getDate() !== +q[2]) d = new Date(+q[0], +q[1] - 1, 0); return ymdOf(d); }
 function viewParent() {
   var list = studentList(), admin = isAdmin();
   if (!list.length) return [admin ? emptyStudents() : h('div', { class: 'card' }, h('h2', null, '연결된 자녀가 없습니다'), h('p', null, '학원(' + C.PHONE + ')으로 문의해 주세요.'))];
@@ -1466,27 +1553,30 @@ function viewParent() {
   if (!S.students.has(UI.parentId)) UI.parentId = list[0].id;
   if (!admin && UI.payPage && S.students.has(UI.payPage)) return viewPay(S.students.get(UI.payPage));
   var st = S.students.get(UI.parentId); if (UI.monthPicked !== st.id) UI.month = cycleYmOf(st.id, today());
+  var since = parentSince();
+  /* 한 달보다 앞에 끝난 회차는 열지 않습니다. */
+  if (cycleEnd(st.id, UI.month) <= since) UI.month = cycleYmOf(st.id, today());
   var ym = UI.month, plan = planFor(st.id, ym), per = plan.count;
   var sel = h('select', { onchange: function () { UI.parentId = sel.value; render(true); } }, list.map(function (x) { var o = h('option', { value: x.id }, x.name + (x.school ? ' (' + sch(x) + ')' : '')); if (x.id === st.id) o.selected = true; return o; }));
-  var mon = h('input', { type: 'month', value: ym, onchange: function () { if (!mon.value) return; UI.month = mon.value; UI.monthPicked = st.id; Promise.all([loadMonth(UI.month), loadMonth(ymAdd(UI.month, 1))]).then(function () { render(true); }, fail); } });
+  var mon = h('input', { type: 'month', value: ym, min: since.slice(0, 7), onchange: function () { if (!mon.value) return; if (mon.value < since.slice(0, 7)) { mon.value = ym; toast('학습 데이터는 최근 1개월 것만 볼 수 있습니다.'); return; } UI.month = mon.value; UI.monthPicked = st.id; Promise.all([loadMonth(UI.month), loadMonth(ymAdd(UI.month, 1))]).then(function () { render(true); }, fail); } });
   var ss = monthSessions(st.id, ym), c = counts(ss), n = 0, tu = S.tuition.get(ym + '_' + st.id);
   var head = h('div', { class: 'card hero' }, h('h2', null, st.name + ' 학생' + (st.school ? ' · ' + sch(st) : '')), h('div', { class: 'between herorow' }, LEVEL_NAME[levelOf(st.id, ym)] ? h('span', { class: 'lvtag' }, LEVEL_NAME[levelOf(st.id, ym)]) : h('span', null, ''), !admin && payDue(st.id) ? h('button', { type: 'button', class: 'btn pri sm', onclick: function () { openPay(st); } }, '결제하기') : null),
     (function () { var sg = stageForParent(st, today()), se = getSess(today(), st.id); if (!se || !se.inAt) return null; return h('div', { class: 'nowrow' }, sg ? h('span', { class: 'chip stage' }, '지금 ' + sg) : null, h('span', { class: 'small' }, '오늘 등원 ' + se.inAt + (se.outAt ? ' · 하원 ' + se.outAt : ''))); })(),
-    h('div', { class: 'row' }, admin ? field('학생 선택 (원장님 미리보기)', sel) : null, cycleNav(st, ym, '조회 월', mon, function (v) { UI.month = v; UI.monthPicked = st.id; Promise.all(cycleMonths(st.id, v).map(function (m) { return loadMonth(m); })).then(function () { render(true); }, fail); })),
+    h('div', { class: 'row' }, admin ? field('학생 선택 (원장님 미리보기)', sel) : null, cycleNav(st, ym, '조회 월', mon, function (v) { UI.month = v; UI.monthPicked = st.id; Promise.all(cycleMonths(st.id, v).map(function (m) { return loadMonth(m); })).then(function () { render(true); }, fail); }, since)),
     h('div', { class: 'meta' }, [plan.cls ? plan.cls.name : '', daysLabel(plan), '수업 2시간' + (S.settings.showSolve ? ' → 문제풀이 60분' : '') + (S.settings.showTest ? ' → 테스트 40분+' : ''), '출결번호 ' + (st.code || '없음')].filter(Boolean).map(function (t) { return h('span', null, t); })),
     h('div', { class: 'meta' }, h('span', null, '회차 시작일 ' + dayLabel(plan.cycleStart))));
   var tiles = h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('span', { class: 'small' }, '이번 회차 수업'), h('b', null, c.done + ' / ' + per + '회'), c.pending ? h('span', { class: 'small' }, '확인 대기 ' + c.pending + '회') : null), h('div', { class: 'tile' }, h('span', { class: 'small' }, '지각'), h('b', null, c.late + '회')), h('div', { class: 'tile' }, h('span', { class: 'small' }, '보강 예정'), h('b', null, Math.max(0, c.pre - c.makeup) + '회')),
     h('div', { class: 'tile' }, h('span', { class: 'small' }, plan.billing === 'month' ? (+ym.slice(5)) + '월 수업료' : '이 회차 수업료'), h('b', { style: 'font-size:17px' }, tu && tu.paid ? '납부 확인' : '납부 전')));
-  var items = ss.map(function (s) { var self = s.kind === '자습', fx = freeExtra(s), counted = s.status !== '사전결석' && !self && !fx; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
-    function stage(k, label) { return att ? h('span', { class: 'chip' + (s[k] ? '' : ' off') }, label + (s[k] ? '' : ' 미참석')) : null; }
-    var day = S.days.get(s.date) || {}, nt = s.note || {};
+  var items = ss.map(function (s) { var old = s.date < since; var self = s.kind === '자습', fx = freeExtra(s), counted = s.status !== '사전결석' && !self && !fx; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
+    function stage(k, label) { return att && !old ? h('span', { class: 'chip' + (s[k] ? '' : ' off') }, label + (s[k] ? '' : ' 미참석')) : null; }
+    var day = old ? {} : (S.days.get(s.date) || {}), nt = old ? {} : (s.note || {});
     return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, self ? '자습' : fx ? '추가 수업' : counted ? n + '회차' : markOf(s) === '휴강' ? '휴강' : markOf(s) === '기타' ? '기타' : '보강 대상'), h('b', null, dayLabel(s.date)), h('span', { class: 'small' }, s.inAt ? (s.inAt + (s.outAt ? '–' + s.outAt : ' 입실')) : ''), h('span', { class: 'chip' + (s.status === '출석' ? '' : s.status === '지각' ? ' warn' : ' mute') }, statLabel(s) + ((s.makeup || isMakeupDate(st.id, s.date)) && s.status !== '사전결석' ? ' · 보강' : '')), !self && !s.confirmed && s.status !== '사전결석' ? h('span', { class: 'chip warn' }, '확인 대기') : null),
       h('div', { class: 'sl' }, s.status === '지각' && s.lateMin ? h('span', { class: 'late' }, s.lateMin + '분 지각') : null, stage('lesson', '수업'), S.settings.showSolve ? stage('solve', '문제풀이') : null, S.settings.showTest ? stage('test', '테스트') : null),
       s.reason ? h('div', { class: 'small' }, '사유 · ' + s.reason) : null, s.status === '사전결석' && s.makeupDate ? h('div', { class: 'small' }, '보강일 · ' + dayLabel(s.makeupDate)) : null, day.unit ? h('div', { class: 'small' }, '반 진도 · ' + day.unit + (day.hw ? ' · 숙제 ' + day.hw : '')) : null,
       nt.progress ? h('div', null, '진도 · ' + nt.progress) : null,
       (nt.attitude || nt.homework) ? h('div', { class: 'sl' }, [['태도', nt.attitude], ['과제 수행', nt.homework]].filter(function (x) { return x[1]; }).map(function (x) { return h('span', { class: 'chip mute' }, x[0] + ' ' + x[1]); })) : null,
       nt.special ? h('div', null, '특이사항 · ' + nt.special) : null, nt.nextHw ? h('div', null, '과제 · ' + nt.nextHw) : null,
-      s.memo ? h('div', null, '선생님 의견 · ' + s.memo) : null); });
+      !old && s.memo ? h('div', null, '선생님 의견 · ' + s.memo) : null); });
   var seen = {}; ss.forEach(function (x) { seen[x.date] = 1; });
   var ups = scheduleDates(plan, st.id, ym).map(function (d) { return { d: d, mk: false }; });
   ss.forEach(function (x) { if (x.status === '사전결석' && x.makeupDate) ups.push({ d: x.makeupDate, mk: true }); });
@@ -1498,9 +1588,9 @@ function viewParent() {
     h('p', { class: 'small' }, '보강은 수업만 해당(문제풀이·테스트 제외). 시작 전 알림만 인정, 시작 후 결석은 출석 간주.'));
   var cs = plan.courses;
   var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var p = x.pct == null ? 0 : x.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
-  var tests = ss.filter(function (s) { return s.score != null && s.score !== ''; });
+  var tests = ss.filter(function (s) { return s.score != null && s.score !== '' && s.date >= since; });
   var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과'), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {};
-    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '')), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, '이 달에 입력된 점수가 없습니다.'));
+    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '')), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, '최근 1개월 안에 입력된 점수가 없습니다.'));
   var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, (plan.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 (' + dayLabel(plan.cycleStart) + ' 시작)') + ' · 월 ' + per + '회' + (planFee(plan) ? ' · ' + planFee(plan) : '')), S.settings.account ? h('div', { class: 'acct' }, h('span', { class: 'lab' }, acctLabel()), h('b', { class: 'acctno' }, S.settings.account), h('button', { type: 'button', class: 'btn sm', onclick: function () { try { navigator.clipboard.writeText(String(S.settings.account).replace(/[^0-9]/g, '')).then(function () { toast('계좌번호를 복사했습니다.'); }, function () { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); }); } catch (e) { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); } } }, '계좌번호 복사'), payButtons(feeOf(plan.count))) : null, makeupLabel() ? h('p', { class: 'small' }, '지정 보강일 · ' + makeupLabel()) : null,
     h('p', { class: 'small' }, tu && tu.paid ? ('납부 확인 ' + dayLabel(tu.at)) : '아직 납부 확인 전입니다.'));
   var cal = h('div', { class: 'card' }, h('h2', null, '수업 달력'), calendar(st, ym, null));
@@ -1511,8 +1601,9 @@ function viewParent() {
   var myPapers = papersOf(st.id).filter(function (p) { return admin || paperAge(p) < PAPER_DAYS; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var paperNote = myPapers.length ? h('div', { class: 'card' }, h('h2', null, '채점한 시험지'), h('p', { class: 'small' }, '올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다. 그 뒤에는 점수만 남습니다.'),
     h('ul', { class: 'sess' }, myPapers.map(function (p) { var left = Math.max(0, Math.ceil(PAPER_DAYS - paperAge(p))); return h('li', null, h('div', { class: 'between' }, h('div', null, h('b', null, dayLabel(p.date)), h('div', { class: 'small' }, left ? left + '일 남음' : '기간 지남')), h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '시험지 보기'))); }))) : null;
+  var pnote = h('div', { class: 'card pnote' }, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. 학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.'));
   if (needConsent(st)) return [admin ? null : pushCard(), admin ? null : parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
-  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, parentInquiry(st)];
+  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, pnote, parentInquiry(st)];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
@@ -1538,7 +1629,7 @@ function viewSetup() {
     h('div', { class: 'lab' }, '학부모 화면에 보여 줄 수업 단계'),
     h('div', { class: 'seg' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '수업 2시간 (항상 표시)'), h('label', { class: 'chk' }, shSolve, '문제풀이 60분'), h('label', { class: 'chk' }, shTest, '테스트 40분+')),
     h('p', { class: 'small' }, '체크한 단계만 학부모 화면에 참여 여부와 시간이 표시됩니다.'),
-    h('div', { class: 'lab' }, '1:1 문의'), h('label', { class: 'chk' }, shInq, '학부모 화면에 1:1 문의 보이기 (지금은 꺼 둔 상태가 기본입니다)'),
+    h('div', { class: 'lab' }, '마음전하기'), h('label', { class: 'chk' }, shInq, '학부모 화면에 마음전하기 보이기 (지금은 꺼 둔 상태가 기본입니다)'),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '기본 설정 저장')));
 
   /* 반 설정 */
@@ -1563,6 +1654,14 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
+  var bki = backupInfo(), bkSel = h('select', { onchange: function () { saveSettings({ backupDays: +bkSel.value }, +bkSel.value ? bkSel.value + '일마다 자동 백업합니다.' : '자동 백업을 껐습니다.'); } }, [[1, '매일'], [3, '3일마다'], [7, '7일마다 (권장)'], [14, '14일마다'], [30, '30일마다'], [0, '자동 백업 끔']].map(function (o) { var e = h('option', { value: String(o[0]) }, o[1]); if (o[0] === bki.every) e.selected = true; return e; }));
+  var bkform = h('div', { class: 'card' }, h('h2', null, '자료 백업'),
+    h('p', { class: 'small' }, '전체 자료(학생 현황, 회차별 요약, 수업 기록, 수업료 납부, 스케줄, 상담, 등록 동의, 복원용 원본)를 엑셀 파일 하나로 내려받아 보관합니다. 정한 주기가 되면 원장 계정으로 PC에서 앱을 열었을 때 자동으로 내려받고, 하루 전부터 홈 화면에 알림이 뜹니다.'),
+    h('div', { class: 'row' }, field('자동 백업 주기', bkSel)),
+    h('p', null, h('b', null, '마지막 백업: '), bki.last ? dayLabel(bki.last) : '아직 없음', bki.every && bki.next ? ' · 다음 백업: ' + dayLabel(bki.next) : ''),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', 'data-nobackup': '1', onclick: function () { exportDetail(true); render(true); } }, '지금 백업 파일 받기'),
+      h('button', { type: 'button', class: 'btn', 'data-nobackup': '1', onclick: function () { exportDetail(false); } }, '전체 자료(상세) 받기')),
+    h('p', { class: 'small' }, '백업 파일에는 학생 · 보호자 연락처와 수업 기록이 들어 있습니다. 공용 PC나 메신저에 두지 말고, 원장님 PC나 외장 저장장치에 보관해 주세요. 앱을 열지 않으면 자동 백업도 되지 않습니다. 휴대폰에서는 자동으로 받지 않고 알림만 뜹니다.'));
   var ctxt = h('textarea', { rows: '10', placeholder: '과정 이름을 한 줄에 하나씩' }); ctxt.value = courseList().join('\n');
   var coform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var cl = ctxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ courses: cl }, cl.length ? '과정 목록을 저장했습니다. (' + cl.length + '개)' : '과정 목록을 비워서 기본 목록으로 돌아갑니다.'); } },
     h('h2', null, '과정 목록'), h('p', { class: 'small' }, '학생 스케줄의 "과정" 칸에서 고르는 목록입니다. 한 줄에 하나씩 적고, 위에서부터 순서대로 보입니다. 이름이 "초"로 시작하면 초등과정, "중"으로 시작하면 중등과정, "고" · 공통수학 · 대수 · 미적분 · 확률 · 기하 · 수능은 고등과정 색으로 표시됩니다. 이미 학생에게 넣어 둔 과정 이름은 바뀌지 않습니다.'),
@@ -1617,6 +1716,7 @@ function viewSetup() {
     hubBtn('수업료 표', feeList().length ? feeList().length + '개 · ' + feeList().slice(0, 2).map(function (x) { return x.name; }).join(', ') : '과정별 수업료 미리 입력', 0, open('fees')),
     hubBtn('방학 · 휴원 기간', breakList().filter(function (b) { return b.to >= today(); }).length ? breakList().filter(function (b) { return b.to >= today(); }).map(breakLabel).slice(0, 2).join(' · ') : '기간을 정하면 모든 학생이 휴강 처리', 0, open('breaks')),
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
+    hubBtn('자료 백업', (bki.every ? bki.every + '일마다 자동' : '자동 백업 끔') + ' · 마지막 ' + (bki.last ? dayLabel(bki.last) : '없음'), bki.every && bki.left != null && bki.left <= 0 ? 1 : 0, open('backup')),
     hubBtn('과정 목록', courseList().length + '개 · ' + courseList().slice(0, 3).join(', ') + ' …', 0, open('courses')),
     hubBtn('교재 목록', (s.books || []).length + '권', 0, open('books')),
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
@@ -1627,7 +1727,7 @@ function viewSetup() {
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : bform];
+  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', backup: '자료 백업', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : sec === 'backup' ? bkform : bform];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.
