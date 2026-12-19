@@ -110,8 +110,20 @@
     // 상담 신청
     async consultSubmit(d) { must(await sb.rpc('submit_consult', { p_name: d.name, p_phone: d.phone, p_grade: d.grade, p_message: d.message, p_agreed: !!d.agreed })); },
     async consults() { return must(await sb.from('consults').select('*').order('created_at', { ascending: false }).limit(200)); },
+    /* 원장님이 방문 상담을 직접 넣을 때 (원장 계정만 가능 · 서버 규칙 consults_admin) */
+    async consultAdd(d) { must(await sb.from('consults').insert({ name: String(d.name || '').trim(), phone: digits(d.phone), grade: d.grade || null, message: d.message || null, record: d.record || {} })); },
     async consultUpdate(id, patch) { must(await sb.from('consults').update(patch).eq('id', id)); },
-    async consultDelete(id) { must(await sb.from('consults').delete().eq('id', id)); },
+    /* 상담 기록에 붙이는 파일: 비공개 보관함 papers 의 "consult/상담ID/…" 아래에 둡니다(원장 계정만 올리고 볼 수 있음). 지울 때는 파일도 함께 지웁니다. */
+    async consultFileUpload(cid, file) {
+      const ext = (String(file.name || '').match(/\.([A-Za-z0-9]{1,5})$/) || [, 'jpg'])[1].toLowerCase();
+      const path = 'consult/' + cid + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.' + ext;
+      must(await sb.storage.from('papers').upload(path, file, { contentType: file.type || undefined, upsert: false }));
+      return path;
+    },
+    async consultFileRemove(path) { must(await sb.storage.from('papers').remove([path])); },
+    async consultDelete(id) {
+      try { const r = await sb.from('consults').select('record').eq('id', id).maybeSingle(); const fl = ((r.data && r.data.record && r.data.record.files) || []).map((f) => f.path).filter(Boolean); if (fl.length) await sb.storage.from('papers').remove(fl); } catch (e) {}
+      must(await sb.from('consults').delete().eq('id', id)); },
     // 원장님·선생님만 보는 메모
     async privMonth(ym) { const from = ym + '-01', y = +ym.slice(0, 4), m = +ym.slice(5), to = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
       return must(await sb.from('session_private').select('*').gte('date', from).lt('date', to)).map((r) => ({ sid: r.student_id, date: r.date, memo: r.memo || '' })); },
