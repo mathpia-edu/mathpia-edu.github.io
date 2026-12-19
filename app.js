@@ -1455,20 +1455,8 @@ function consultRecord(c) {
   function save() { c.record = rec; clearTimeout(timer); timer = setTimeout(function () { API.consultUpdate(c.id, { record: rec }).catch(fail); }, 500); }
   function put(k, v) { if (v === '' || v == null || v === false) delete rec[k]; else rec[k] = v; save(); }
   function txt(k, ph, type) { var i = h('input', { type: type || 'text', value: rec[k] || '', placeholder: ph || null, onchange: function () { put(k, i.value.trim()); } }); return i; }
-  function area(k, ph) { var t = h('textarea', { rows: 3, placeholder: ph || null, onchange: function () { put(k, t.value.trim()); } }); t.value = rec[k] || ''; return t; }
+  function area(k, ph, rows) { var t = h('textarea', { rows: rows || 3, placeholder: ph || null, onchange: function () { put(k, t.value.trim()); } }); t.value = rec[k] || ''; return t; }
   function sel(k, opts) { var e = h('select', { onchange: function () { put(k, e.value); render(true); } }, [h('option', { value: '' }, '선택 안 함')].concat(opts.map(function (o) { var x = h('option', { value: o }, o); if (rec[k] === o) x.selected = true; return x; }))); return e; }
-  var tests = Array.isArray(rec.tests) ? rec.tests : [];
-  function setTests(l) { rec.tests = l; if (!l.length) delete rec.tests; save(); }
-  function testRow(t, i) {
-    function tp(k, v) { var l = tests.slice(); l[i] = Object.assign({}, l[i]); if (v === '' || v == null) delete l[i][k]; else l[i][k] = v; tests = l; setTests(l); }
-    function ti(k, ph, type) { var e = h('input', { type: type || 'text', value: t[k] == null ? '' : t[k], placeholder: ph || null, inputmode: type === 'number' ? 'numeric' : null, onchange: function () { tp(k, e.value.trim()); } }); return e; }
-    var nm = testNameInput(t.name || '', function (v) { tp('name', v); });
-    return h('div', { class: 'editor testrec' }, h('div', { class: 'between' }, h('b', null, '테스트 ' + (i + 1)), h('button', { type: 'button', class: 'btn sm', onclick: function () { var l = tests.slice(); l.splice(i, 1); setTests(l); render(true); } }, '이 테스트 지우기')),
-      h('div', { class: 'row' }, field('테스트일', ti('date', '', 'date')), field('테스트 이름', nm.el)),
-      h('div', { class: 'row' }, field('테스트 범위', ti('range', '예: 중2-1 전 범위')), field('점수', ti('score', '예: 72', 'number')), field('만점', ti('full', '예: 100', 'number')), field('걸린 시간 (분)', ti('min', '예: 50', 'number'))),
-      field('잘하는 단원', ti('strong', '예: 연산, 방정식')), field('취약한 단원', ti('weak', '예: 함수, 도형의 성질')),
-      field('평가 의견', ti('memo', '예: 개념은 알지만 서술형 풀이가 약함')), field('추천 과정 · 반', ti('rec', '예: 중2-1 복습 후 중2-2 진행')));
-  }
   var checks = rec.checks && typeof rec.checks === 'object' ? rec.checks : {};
   /* 테스트 결과지 · 시험지 스캔본: 파일은 비공개 보관함에, 목록은 이 상담 기록에 둡니다. 원장 계정만 올리고 볼 수 있습니다. */
   var files = Array.isArray(rec.files) ? rec.files : [];
@@ -1485,34 +1473,29 @@ function consultRecord(c) {
     files.length ? h('ul', { class: 'sess' }, files.map(function (f, i) { return h('li', null, h('div', { class: 'between' }, h('span', null, h('b', null, f.kind || '파일'), ' ', h('span', { class: 'small' }, (f.name || '') + (f.at ? ' · ' + dayLabel(f.at) : ''))),
       h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm pri', onclick: function () { openPaper({ path: f.path, name: f.name }); } }, '크게 보기'),
         h('button', { type: 'button', class: 'btn sm', onclick: function () { if (UI.delId !== 'cf' + f.path) { UI.delId = 'cf' + f.path; toast('한 번 더 누르면 이 파일을 지웁니다.'); return; } UI.delId = ''; API.consultFileRemove(f.path).then(function () { return setFiles(files.filter(function (x) { return x.path !== f.path; })); }).then(function () { toast('파일을 지웠습니다.'); render(true); }, fail); } }, '삭제')))); })) : h('p', { class: 'small' }, '아직 올린 파일이 없습니다.'));
+  var nmIn = h('input', { type: 'text', maxlength: '40', value: c.name || '', placeholder: '예: 홍길동', onchange: function () { var v = nmIn.value.trim(); if (!v) { nmIn.value = c.name || ''; return; } c.name = v; API.consultUpdate(c.id, { name: v }).then(function () { render(true); }, fail); } });
+  var atIn = h('input', { type: 'datetime-local', value: rec.at || (rec.date ? rec.date + 'T10:00' : ''), onchange: function () { put('at', atIn.value); if (atIn.value) put('date', atIn.value.slice(0, 10)); } });
   return h('div', { class: 'editor consrec' },
     h('h3', null, '최초 상담 기록지'), fileBox,
-    h('div', { class: 'row' }, field('상담일', txt('date', '', 'date')), field('상담 방법', sel('way', ['방문', '전화', '온라인'])), field('상담한 사람', txt('by', '예: 원장'))),
-    h('div', { class: 'row' }, field('학교', txt('school', '예: ○○중')), field('학년', txt('grade', c.grade || '예: 중2')), field('상담 온 분', sel('who', ['어머니', '아버지', '학생 본인', '학생과 학부모', '기타']))),
-    h('div', { class: 'lab' }, '지금 수학 학습 상황'),
-    h('div', { class: 'row' }, field('학교 진도', txt('progress', '예: 중2-2 도형')), field('선행 진도', txt('ahead', '예: 중3-1 절반')), field('쓰는 교재', txt('books', '예: 개념서, 유형서'))),
-    h('div', { class: 'row' }, field('최근 내신 성적', txt('naesin', '예: 2학기 중간 78점 / B')), field('모의고사 등급', txt('mock', '고등학생만')), field('학원 · 과외 경험', txt('before', '예: 1년 다님, 3개월 쉼'))),
-    field('강점', txt('strong', '예: 계산이 빠르고 꾸준함')), field('약점 · 취약 단원', txt('weak', '예: 서술형, 함수 단원')),
-    field('학습 습관 · 성향', txt('habit', '예: 숙제는 하지만 오답 정리를 하지 않음')),
-    h('div', { class: 'lab' }, '목표와 희망'),
-    h('div', { class: 'row' }, field('목표 (학교 · 성적 · 진로)', txt('goal', '예: 내신 A, ○○고 진학')), field('희망 과정', txt('course', '예: 중2-2 + 중3-1 선행'))),
-    h('div', { class: 'row' }, field('희망 요일 · 시간', txt('wish', '예: 화 · 목 18시')), field('희망 횟수', sel('count', ['월 4회', '월 8회', '월 12회'])), field('희망 시작일', txt('start', '', 'date'))),
-    field('학부모 요청 사항', area('request', '예: 숙제 검사를 꼼꼼히, 시험 기간 보충 희망')),
-    field('상담 내용', area('note', '상담하며 나눈 이야기를 적어 주세요.')),
-    h('h3', null, '테스트 기록'),
-    tests.length ? tests.map(testRow) : h('p', { class: 'small' }, '아직 입력한 테스트가 없습니다.'),
-    h('div', null, h('button', { type: 'button', class: 'btn', onclick: function () { setTests(tests.concat([{ date: today() }])); render(true); } }, '테스트 추가')),
+    h('div', { class: 'row' }, field('방문 일시', atIn), field('방문하신 분', sel('who', ['어머니', '아버지', '학생 본인', '학생과 학부모', '기타'])), field('상담한 사람', txt('by', '예: 원장'))),
+    h('div', { class: 'row' }, field('학생 이름', nmIn), field('학교', txt('school', '예: ○○중')), field('학년', txt('grade', c.grade || '예: 중2'))),
+    h('h3', null, '상담 내용'),
+    h('div', { class: 'row' }, field('현재(선행) 진도', txt('progress', '예: 중2-2 도형 / 중3-1 선행 중')), field('선행 교재', txt('books', '예: 개념원리, 쎈'))),
+    h('div', { class: 'row' }, field('시험 점수', txt('score', '예: 입학 테스트 72/100')), field('최근 내신 점수', txt('naesin', '예: 2학기 중간 78점 / B')), field('목표 학교', txt('goal', '예: ○○고'))),
+    field('상담 내용', area('note', '상담하며 나눈 이야기를 자유롭게 적어 주세요.', 10)),
+    field('수업 희망 요일 · 횟수', txt('wish', '예: 화 · 목 18시 / 월 8회')),
     h('h3', null, '확인 사항'),
     h('div', { class: 'col checks' }, CONSULT_CHECKS.map(function (ck) { return h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!checks[ck[0]], onchange: function (e) { var n = Object.assign({}, checks); if (e.target.checked) n[ck[0]] = true; else delete n[ck[0]]; checks = n; rec.checks = n; if (!Object.keys(n).length) delete rec.checks; save(); } }), ck[1]); })),
     h('h3', null, '상담 결과'),
-    h('div', { class: 'row' }, field('결과', sel('result', CONSULT_RESULT)), field('다시 연락할 날', txt('recall', '', 'date')), field('등록 예정일', txt('join', '', 'date'))),
-    field('결과 메모', txt('resultMemo', '예: 기말고사 끝나고 시작하기로 함')),
+    h('div', { class: 'row' }, field('결과', sel('result', CONSULT_RESULT)), field('다시 연락할 날', txt('recall', '', 'date'))),
+    field('결과 메모', area('resultMemo', '예: 기말고사 끝나고 시작하기로 함', 4)),
     h('p', { class: 'small' }, '입력하면 바로 저장됩니다. 이 기록은 원장님만 볼 수 있고 학부모 · 선생님 화면에는 나오지 않습니다.'));
 }
 function consultSummary(c) { var r = c.record || {}, t = Array.isArray(r.tests) ? r.tests : [], n = r.checks ? Object.keys(r.checks).length : 0, out = [];
-  if (r.date) out.push('상담 ' + dayLabel(r.date)); if (t.length) out.push('테스트 ' + t.length + '건' + (t[t.length - 1].score !== undefined && t[t.length - 1].score !== '' ? ' · ' + t[t.length - 1].score + (t[t.length - 1].full ? '/' + t[t.length - 1].full : '') + '점' : ''));
+  if (r.at || r.date) out.push('상담 ' + dayLabel((r.at || r.date).slice(0, 10))); if (t.length) out.push('테스트 ' + t.length + '건' + (t[t.length - 1].score !== undefined && t[t.length - 1].score !== '' ? ' · ' + t[t.length - 1].score + (t[t.length - 1].full ? '/' + t[t.length - 1].full : '') + '점' : ''));
   if (n) out.push('확인 ' + n + '/' + CONSULT_CHECKS.length); if (r.recall && r.result !== '등록 완료' && r.result !== '미등록') out.push('재연락 ' + dayLabel(r.recall)); return out; }
 /* 방문 상담: 원장님이 직접 최초 상담 학생을 넣습니다. (학부모가 앱에서 신청하지 않아도 됨) */
+function nowHM() { var d = new Date(); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 function consultAddCard() {
   if (!UI.consultAdd) return h('div', { class: 'between' }, h('b', null, '상담 신청 ' + S.consults.length + '건'), h('button', { type: 'button', class: 'btn pri', onclick: function () { UI.consultAdd = true; render(true); } }, '+ 방문 상담 직접 입력'));
   var nm = h('input', { type: 'text', maxlength: '40', placeholder: '예: 홍길동', autocomplete: 'off' }), ph = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '13', placeholder: '예: 010-1234-5678 (모르면 비워 두세요)', autocomplete: 'off' }),
@@ -1521,7 +1504,7 @@ function consultAddCard() {
       var name = nm.value.trim(), phone = String(ph.value || '').replace(/\D/g, ''); if (!name) { toast('학생 이름을 적어 주세요.'); return; }
       if (phone && (phone.length < 9 || phone.length > 11)) { toast('연락처를 확인해 주세요. 모르면 비워 두셔도 됩니다.'); return; }
       UI.busy = true; var body = (ref.value.trim() ? '[소개해 주신 분: ' + ref.value.trim() + ']\n' : '') + '[방문 상담 · 원장 입력]' + (msg.value.trim() ? '\n' + msg.value.trim() : '');
-      API.consultAdd({ name: name, phone: phone, grade: gr.value.trim(), message: body, record: { date: today(), way: '방문', by: '원장' } }).then(function () { return API.consults(); }).then(function (l) { S.consults = l; UI.busy = false; UI.consultAdd = false; toast(name + ' 학생을 상담 목록에 넣었습니다. 아래에서 상담 기록지와 시험지를 이어서 입력하세요.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
+      API.consultAdd({ name: name, phone: phone, grade: gr.value.trim(), message: body, record: { at: today() + 'T' + nowHM(), date: today(), by: '원장' } }).then(function () { return API.consults(); }).then(function (l) { S.consults = l; UI.busy = false; UI.consultAdd = false; toast(name + ' 학생을 상담 목록에 넣었습니다. 아래에서 상담 기록지와 시험지를 이어서 입력하세요.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
     h('h2', null, '방문 상담 직접 입력'), h('p', { class: 'small' }, '학원에 직접 오신 분을 원장님이 바로 등록합니다. 저장하면 상담 목록 맨 위에 생기고, 상담 기록지 · 테스트 기록 · 시험지 스캔본을 이어서 넣을 수 있습니다.'),
     h('div', { class: 'row' }, field('학생 이름', nm), field('연락처 (보호자 또는 학생)', ph)),
     h('div', { class: 'row' }, field('학교 · 학년', gr), field('소개해 주신 분', ref)), field('상담 내용 · 메모', msg),
