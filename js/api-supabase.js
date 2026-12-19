@@ -66,11 +66,17 @@
     async monthData(ym) {
       const from = ym + '-01', y = +ym.slice(0, 4), m = +ym.slice(5);
       const to = (m === 12 ? (y + 1) + '-01' : y + '-' + String(m + 1).padStart(2, '0')) + '-01';
-      const [ss, ds] = await Promise.all([
+      /* 학부모 계정은 한 달이 지난 수업 기록을 서버에서 받지 못합니다(서버 규칙).
+         회차 계산에 필요한 출결(상태 · 보강 표시)만 sessions_light 로 따로 받습니다. 서버에 그 기능이 아직 없으면 그냥 건너뜁니다. */
+      const [ss, ds, lt] = await Promise.all([
         sb.from('sessions').select('*').gte('date', from).lt('date', to),
-        sb.from('days').select('*').gte('date', from).lt('date', to)
+        sb.from('days').select('*').gte('date', from).lt('date', to),
+        sb.rpc('sessions_light', { d_from: from, d_to: to }).then((r) => (r && !r.error && Array.isArray(r.data)) ? r.data : [], () => [])
       ]);
-      return { sessions: must(ss).map(seIn), days: must(ds).map((r) => ({ date: r.date, unit: r.unit || '', testName: r.test_name || '', testRange: r.test_range || '', hw: r.hw || '' })) };
+      const full = must(ss).map(seIn), have = new Set(full.map((x) => x.sid + '_' + x.date));
+      (lt || []).forEach((r) => { if (have.has(r.student_id + '_' + r.date)) return;
+        full.push({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: null, solve: null, test: null, makeup: !!r.makeup, score: null, reason: '', memo: '', makeupDate: r.makeup_date || '', kind: r.kind || '', note: Object.assign({}, r.mark ? { mark: r.mark } : {}, r.mk_time ? { mkTime: r.mk_time } : {}), confirmed: !!r.confirmed, confirmedAt: '', light: true }); });
+      return { sessions: full, days: must(ds).map((r) => ({ date: r.date, unit: r.unit || '', testName: r.test_name || '', testRange: r.test_range || '', hw: r.hw || '' })) };
     },
     async tuition() { return must(await sb.from('tuition').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, paid: !!r.paid, at: r.paid_at || '' })); },
     async plans() { return must(await sb.from('plans').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, data: r.data || {} })); },
