@@ -437,5 +437,10 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .bkbar{border-left:4px solid #ff4f93}
 .bkbar .between{gap:10px;align-items:center}
 .pnote{background:#f6f8fc}
+.btn.danger{background:#b42318;color:#fff;border-color:#b42318}
+.btn.leftbtn{margin-top:14px;opacity:.85}
+.warnbox{background:#fff1f0;border:1px solid #f3b4ae;border-radius:10px;padding:10px 12px;margin-top:8px}
+.warnbox .row{margin-top:8px}
+.leftcard .row{margin-top:10px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}

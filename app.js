@@ -308,7 +308,12 @@ function pastPending(ids) { var t = today(), out = {};
 function confirmSess(v) { var st = S.students.get(v.sid), pl = planFor(v.sid, cycleYmOf(v.sid, v.date)), isS = (onDay(pl, v.date) && !movedTo(v.sid, v.date)) || isMakeupDate(v.sid, v.date);
   return patchSess(v.date, v.sid, { confirmed: true, confirmedAt: new Date().toISOString(), kind: v.kind || (isS ? '수업' : '자습') }); }
 /* ---------- 계산 ---------- */
-function studentList() { var a = Array.from(S.students.values()); a.sort(function (x, y) { return (x.name || '').localeCompare(y.name || '', 'ko'); }); return a; }
+/* 퇴원 학생: 설정의 left 에 { 학생ID: 퇴원일 }로 적어 둡니다. 퇴원 학생은 수업 · 수업료 · 학부모 화면에서 빠지고, 원장님의 "퇴원 학생" 목록에만 남습니다. */
+function leftMap() { return (S.settings && S.settings.left) || {}; }
+function isLeft(sid) { return !!leftMap()[sid]; }
+function leftList() { var a = Array.from(S.students.values()).filter(function (x) { return isLeft(x.id); }); a.sort(function (x, y) { return String(leftMap()[y.id]).localeCompare(String(leftMap()[x.id])); }); return a; }
+function setLeft(sid, date, msg) { var m = Object.assign({}, leftMap()); if (date) m[sid] = date; else delete m[sid]; S.settings = Object.assign({}, S.settings, { left: m }); cyClear(); API.saveSettings(S.settings).then(function () { if (msg) toast(msg); }, fail); }
+function studentList() { var a = Array.from(S.students.values()).filter(function (x) { return !isLeft(x.id); }); a.sort(function (x, y) { return (x.name || '').localeCompare(y.name || '', 'ko'); }); return a; }
 function monthSessions(sid, ym) { var a = [], from = planFor(sid, ym).cycleStart, to = cycleEnd(sid, ym); S.sessions.forEach(function (v) { if (v.sid === sid && v.date >= from && v.date < to && v.status) a.push(v); }); a.sort(function (x, y) { return x.date < y.date ? -1 : 1; }); return a; }
 /* 회차로 세는 수업: 선생님(또는 원장님)이 확정한 수업만 셉니다. 확정 전은 "확인 대기", 자습은 회차에 넣지 않습니다. */
 function freeExtra(s) { var ex = s && s.sid ? extraOn(s.sid, s.date) : null; return !!(ex && ex.free); }
@@ -837,15 +842,37 @@ function studentForm(ed) {
     h('p', { class: 'small' }, '출결번호는 학생 휴대폰 끝 4자리가 기본입니다. 다른 학생과 겹치면 직접 지정해 주세요. 반을 고르면 반의 수업 요일·시각을 따릅니다.'),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, ed ? '저장' : '학생 등록'), !ed ? h('button', { type: 'button', class: 'btn', onclick: function () { UI.addStudent = false; UI.formErr = ''; render(true); } }, '취소') : null));
 }
+function leftView() {
+  var list = leftList(), back = backBar('학생', function () { UI.leftView = false; UI.delId = ''; render(true); window.scrollTo(0, 0); }, '퇴원 학생');
+  if (!list.length) return [back, h('div', { class: 'card' }, h('h2', null, '퇴원 학생이 없습니다'), h('p', { class: 'small' }, '학생 화면의 "퇴원 처리"를 누르면 여기로 옮겨집니다.'))];
+  return [back, h('div', { class: 'card' }, h('h2', null, '퇴원 학생 ' + list.length + '명'),
+      h('p', { class: 'small' }, '퇴원 처리한 학생의 기록을 보관하는 곳입니다. 수업 · 수업료 · 학부모 화면에는 나오지 않습니다. "완전 삭제"를 하면 출석 · 수업 기록 · 스케줄 · 수업료 납부 · 시험지 · 등록 동의까지 서버에서 모두 지워지고 되돌릴 수 없습니다. 지우기 전에 백업 파일을 받아 두세요.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', 'data-nobackup': '1', onclick: function () { exportDetail(true); render(true); } }, '삭제 전 백업 파일 받기')))]
+    .concat(list.map(function (st) { var all = []; S.sessions.forEach(function (v) { if (v.sid === st.id && v.status) all.push(v); }); all.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+      var att = all.filter(function (v) { return v.status === '출석' || v.status === '지각'; }), f = firstPlanYm(st.id), unpaid = 0, paidN = 0;
+      if (f) { var lastYm = cycleYmOf(st.id, leftMap()[st.id]); for (var m = f, g = 0; m <= lastYm && g < 60; m = ymAdd(m, 1), g++) { if (isPaid(st.id, m)) paidN++; else if (monthSessions(st.id, m).length) unpaid++; } }
+      var pl = f ? planFor(st.id, cycleYmOf(st.id, leftMap()[st.id])) : null, arm = UI.delId === 'left' + st.id;
+      return h('div', { class: 'card leftcard' }, h('div', { class: 'between' }, h('h2', null, st.name + (st.school ? ' · ' + sch(st) : '')), h('span', { class: 'chip mute' }, '퇴원 ' + dayLabel(leftMap()[st.id]))),
+        h('div', { class: 'meta' }, [st.sPhone ? '학생 ' + fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지 ' : '어머니 ') + fmtPhone(st.gPhone) : '', pl && pl.courses.length ? '과정 ' + pl.courses.map(function (c) { return c.name; }).filter(Boolean).join(', ') : '', pl ? daysLabel(pl) : ''].filter(Boolean).map(function (t) { return h('span', null, t); })),
+        h('div', { class: 'meta' }, [f ? '첫 회차 시작 ' + dayLabel(effStart(st.id, f)) : '스케줄 없음', '출석 ' + att.length + '회', att.length ? '마지막 출석 ' + dayLabel(att[att.length - 1].date) : '', '납부 확인 ' + paidN + '회차', unpaid ? '미납 ' + unpaid + '회차' : ''].filter(Boolean).map(function (t) { return h('span', null, t); })),
+        arm ? h('div', { class: 'note warnbox' }, h('b', null, st.name + ' 학생의 모든 기록을 완전히 삭제합니다.'), h('div', { class: 'small' }, '출석 · 수업 기록 ' + all.length + '건, 스케줄, 수업료 납부, 시험지, 등록 동의가 서버에서 지워지고 되돌릴 수 없습니다. 연결된 학부모 계정에서도 이 학생이 사라집니다.'),
+          h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn danger', 'data-nobackup': '1', onclick: function () { if (UI.busy) return; UI.busy = true; API.deleteStudent(st.id).then(function () { UI.busy = false; UI.delId = ''; S.students.delete(st.id); var kill = []; S.sessions.forEach(function (v, k) { if (v.sid === st.id) kill.push(k); }); kill.forEach(function (k) { S.sessions.delete(k); }); setLeft(st.id, '', ''); toast(st.name + ' 학생의 기록을 완전히 삭제했습니다.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } }, '네, 완전히 삭제합니다'),
+            h('button', { type: 'button', class: 'btn', onclick: function () { UI.delId = ''; render(true); } }, '취소'))) :
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: '', calSel: '' }); } }, '기록 자세히 보기'),
+          h('button', { type: 'button', class: 'btn sm', onclick: function () { setLeft(st.id, '', st.name + ' 학생을 다시 등록 상태로 돌렸습니다.'); render(true); } }, '재등록 (퇴원 취소)'),
+          h('button', { type: 'button', class: 'btn sm danger', onclick: function () { UI.delId = 'left' + st.id; render(true); } }, '완전 삭제'))); }));
+}
 function viewStudents() {
   var list = studentList();
+  if (isAdmin() && UI.leftView) return leftView();
+  var leftBtn = isAdmin() && leftList().length ? h('button', { type: 'button', class: 'btn big pick leftbtn', onclick: function () { UI.leftView = true; UI.delId = ''; render(true); window.scrollTo(0, 0); } }, h('span', { class: 'sl' }, '퇴원 학생 ' + leftList().length + '명'), h('span', { class: 'small' }, '기록 보기 · 재등록 · 완전 삭제')) : null;
   if (isTeacher()) { if (!list.length) return [emptyStudents()]; }
-  else if (UI.addStudent || !list.length) return [list.length ? null : h('p', { class: 'small' }, '아직 등록된 학생이 없습니다. 첫 학생을 등록해 주세요.'), studentForm(null)];
+  else if (UI.addStudent || !list.length) return [list.length ? null : h('p', { class: 'small' }, '아직 등록된 학생이 없습니다. 첫 학생을 등록해 주세요.'), studentForm(null), UI.addStudent ? null : leftBtn];
   return [h('div', { class: 'between' }, h('b', null, (isTeacher() ? '담당 학생 ' : '학생 ') + list.length + '명'), isAdmin() ? h('button', { type: 'button', class: 'btn pri', onclick: function () { UI.addStudent = true; UI.formErr = ''; render(true); } }, '+ 학생 추가') : null),
     h('div', { class: 'col' }, list.map(function (st) { var ym = cycleYmOf(st.id, today()), pl = planFor(st.id, ym);
       return h('button', { type: 'button', class: 'btn big pick', onclick: function () { go('student', { planId: st.id, stSec: '', calSel: '' }); } },
         h('span', { class: 'sl' }, st.name, levelChip(levelOf(st.id, ym)), isAdmin() && payDue(st.id) ? h('span', { class: 'chip warn' }, '결제 안내') : null, paidChip(st)),
-        h('span', { class: 'small' }, [sch(st), pl.cls ? pl.cls.name : '', daysLabel(pl)].filter(Boolean).join(' · '))); }))];
+        h('span', { class: 'small' }, [sch(st), pl.cls ? pl.cls.name : '', daysLabel(pl)].filter(Boolean).join(' · '))); })), leftBtn];
 }
 function viewStudent() {
   var st = S.students.get(UI.planId); if (!st) return viewStudents();
@@ -877,8 +904,8 @@ function viewStudent() {
       hubBtn('기본 정보', '연락처, 출결번호, 반', 0, open('info')),
       hubBtn('학부모 화면', '학부모에게 보이는 모습', 0, function () { go('parent', { parentId: st.id, month: today().slice(0, 7), fromStudent: true }); }),
       hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')),
-      hubBtn('학생 삭제', '', 0, open('del')))];
-  var back = backBar(st.name, open(''), ({ cal: '수업 달력', plan: '스케줄 · 교재', chg: '요일 변경', leave: '휴원 기간', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '학생 삭제', report: '월말 종합 의견' })[sec]);
+      isLeft(st.id) ? hubBtn('퇴원 학생 목록으로', '퇴원 ' + dayLabel(leftMap()[st.id]) + ' · 재등록 · 완전 삭제', 0, function () { go('students', { planId: '', stSec: '', leftView: true }); }) : hubBtn('퇴원 처리', '기록은 보관하고 수업 목록에서 뺍니다', 0, open('del')))];
+  var back = backBar(st.name, open(''), ({ cal: '수업 달력', plan: '스케줄 · 교재', chg: '요일 변경', leave: '휴원 기간', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '퇴원 처리', report: '월말 종합 의견' })[sec]);
   if (sec === 'report') return [back, reportForm(st)];
   if (sec === 'info') return [back, studentForm(st)];
   if (sec === 'leave') { var lvName = h('input', { type: 'text', maxlength: '12', placeholder: '예: 가족 여행, 휴가, 휴원' }), lvFrom = h('input', { type: 'date' }), lvTo = h('input', { type: 'date' }), lvs = leaveList(st.id);
@@ -902,9 +929,13 @@ function viewStudent() {
     h('p', null, (pl.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 · ' + dayLabel(pl.cycleStart) + ' 시작') + ' · 월 ' + pl.count + '회' + (feeItem(pl) ? ' · ' + feeItem(pl).name : '') + (planFee(pl) ? ' · ' + planFee(pl) : '')),
     h('p', { class: 'small' }, '이번 회차 수업 ' + c.done + ' / ' + pl.count + '회'), payBox(st, cym, cycleName(st.id, cym)), dueCell(st),
     h('p', { class: 'small' }, '결제 기준과 횟수는 "스케줄 · 교재"에서 바꿉니다.'))];
-  if (sec === 'del') return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생을 삭제할까요?'), h('p', null, '출석·점수·스케줄 기록도 함께 지워지며 되돌릴 수 없습니다.'),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { API.deleteStudent(st.id).then(function () { S.students.delete(st.id); toast(st.name + ' 학생을 삭제했습니다.'); go('students', { planId: '', stSec: '' }); }, fail); } }, '삭제'),
-      h('button', { type: 'button', class: 'btn', onclick: open('') }, '취소')))];
+  if (sec === 'del') { var lvDate = h('input', { type: 'date', value: today(), max: today() });
+    return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생 퇴원 처리'),
+      h('p', null, '퇴원 처리하면 오늘 수업 · 수업료 · 학생 목록 · 학부모 화면에서 빠집니다. 출석 · 수업 기록 · 수업료 납부 기록은 지워지지 않고 "학생 > 퇴원 학생"에 보관됩니다.'),
+      h('p', { class: 'small' }, '기록까지 완전히 지우려면 퇴원 처리 뒤 "퇴원 학생" 목록에서 "완전 삭제"를 누르면 됩니다. 언제든 "재등록"으로 되돌릴 수 있습니다. 출결 패드의 출결번호는 퇴원 뒤에도 서버에 남아 있으니, 다시 쓰지 않게 하려면 기본 정보에서 번호를 바꿔 주세요.'),
+      h('div', { class: 'row' }, field('퇴원일', lvDate)),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { var d = lvDate.value || today(); setLeft(st.id, d, st.name + ' 학생을 퇴원 처리했습니다.'); go('students', { planId: '', stSec: '', leftView: true }); } }, '퇴원 처리'),
+        h('button', { type: 'button', class: 'btn', onclick: open('') }, '취소')))]; }
   var parts = planParts(st);
   return sec === 'cal' ? [back, parts.month, parts.cal] : sec === 'chg' ? [back, parts.month, parts.change, parts.cal] : [back, parts.month, parts.form];
 }
@@ -1119,6 +1150,10 @@ function detailSheets() {
   function nm(id) { return names[id] || '(삭제된 학생)'; }
   function yn(v) { return v === true ? '함' : v === false ? '안 함' : ''; }
   var sheets = [{ name: '학생 현황', rows: exportRows(), widths: [10, 10, 10, 18, 22, 10, 16, 12, 13, 8, 9, 9, 6, 9, 12, 11, 7, 12, 15, 11, 15] }];
+  if (leftList().length) { var lf = [['이름', '학교', '퇴원일', '학생 휴대폰', '대표 보호자', '대표 휴대폰', '출석 횟수', '마지막 출석']];
+    leftList().forEach(function (st) { var at = []; S.sessions.forEach(function (v) { if (v.sid === st.id && (v.status === '출석' || v.status === '지각')) at.push(v.date); }); at.sort();
+      lf.push([st.name || '', sch(st), leftMap()[st.id], st.sPhone ? fmtPhone(st.sPhone) : '', st.gPhone ? (st.gRel === '부' ? '아버지' : '어머니') : '', st.gPhone ? fmtPhone(st.gPhone) : '', at.length, at.length ? at[at.length - 1] : '']); });
+    sheets.push({ name: '퇴원 학생', rows: lf, widths: [10, 10, 12, 15, 11, 15, 9, 12] }); }
   /* 회차별 요약 */
   var cyc = [['이름', '회차', '시작일', '마지막 날', '정한 횟수', '출석(확정)', '확인 대기', '지각', '보강 대상', '보강 완료', '추가 수업(보충)', '자습', '수업료', '납부', '결제일']];
   studentList().forEach(function (st) { var f = firstPlanYm(st.id) || cycleYmOf(st.id, today()), cur = cycleYmOf(st.id, today());
