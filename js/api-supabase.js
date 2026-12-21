@@ -51,11 +51,15 @@
     async signUp(d) {
       const res = must(await sb.auth.signUp({
         email: toEmail(d.phone), password: d.password,
-        options: { data: { name: d.name, phone: digits(d.phone), child_note: d.child_note, terms_version: C.TERMS_VERSION } }
+        options: { data: { name: d.name, phone: digits(d.phone), child_note: d.child_note, terms_version: C.TERMS_VERSION + (d.consent ? '+enroll' : ''), consent: d.consent || null } }
       }));
       if (!res.session) throw new Error('서버 설정에서 "Confirm email" 을 꺼 주세요. (안내서 참고)');
       session = res.session; return this.me();
     },
+    // 가입 신청 때 한 등록 동의 (내 계정에 남아 있는 기록)
+    async myConsent() { const u = await sb.auth.getUser(); const md = (u.data && u.data.user && u.data.user.user_metadata) || {}; return md.consent || null; },
+    // 가입 전 화면에 보여 줄 등록 동의서 문구 (원장님이 고친 문구)
+    async enrollDocsPublic() { return must(await sb.rpc('enroll_docs')) || {}; },
     async signOut() { await sb.auth.signOut(); session = null; },
 
     // 읽기
