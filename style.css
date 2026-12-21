@@ -531,3 +531,5 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .testgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
 .testgrid .field{margin:0}.testgrid input{width:100%;min-width:0}
 @media(min-width:560px){.testgrid{grid-template-columns:2fr 1fr 1fr 1fr}}
+
+.testgrid.more{margin-top:8px}
