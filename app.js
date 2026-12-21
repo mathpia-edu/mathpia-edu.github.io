@@ -291,8 +291,9 @@ function cycleYmOf(sid, date) { var key = 'y' + sid + date; if (CY[key]) return 
   if (!f) r = date >= effStart(sid, ym) ? ym : ymAdd(ym, -1);
   else { r = f; for (var i = 0; i < 240 && effStart(sid, ymAdd(r, 1)) <= date; i++) r = ymAdd(r, 1); }
   CY[key] = r; return r; }
-/* 휴강 · 기타로 표시한 날(보강도 없는 날)은 회차 횟수를 쓰지 않습니다. 달력에는 남기되, 그만큼 뒤 수업일이 더 들어갑니다. */
-function offDay(sid, ds) { var x = getSess(ds, sid); if (!x || x.status !== '사전결석' || x.makeupDate) return false; var mp = markParts(markOf(x)); return !mp.mk && (mp.base === '휴강' || mp.base === '기타'); }
+/* 미리 알린 결석(휴강 · 병결 · 기타 · 보강 예정)으로 수업을 하지 않았고 보강 날짜도 아직 없는 날은 회차 횟수를 쓰지 않습니다.
+   그만큼 뒤의 수업일이 이 회차에 더 들어가서, 정한 횟수를 실제로 다 해야 회차가 끝납니다. 보강 날짜를 정하면 그 보강일이 그 회의 수업이 됩니다. */
+function offDay(sid, ds) { var x = getSess(ds, sid); return !!(x && x.status === '사전결석' && !x.makeupDate); }
 function scheduleDates(plan, sid, ym) { return scheduleRun(plan, sid, plan.cycleStart, cycleEnd(sid, ym)).dates; }
 function listLabel(list) { if (!list.length) return '요일 미정';
   var l = [1, 2, 3, 4, 5, 6, 0].map(function (d) { return list.filter(function (x) { return x.d === d; })[0]; }).filter(Boolean);
