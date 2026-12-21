@@ -176,6 +176,8 @@
     // 1:1 문의
     async inquiries() { return must(await sb.from('inquiries').select('*').order('created_at', { ascending: false }).limit(200)); },
     async inquirySubmit(d) { must(await sb.from('inquiries').insert({ student_id: d.student_id || null, body: d.body })); },
+    /* 원장님이 먼저 보내는 메시지: 받는 학부모의 대화에 답글만 있는 줄로 넣습니다 (서버 규칙 inquiries_insert_admin 필요) */
+    async inquirySend(d) { must(await sb.from('inquiries').insert({ member_id: d.member_id, student_id: d.student_id || null, body: '', reply: d.text, replied_at: new Date().toISOString() })); },
     async inquiryReply(id, reply) { must(await sb.from('inquiries').update({ reply: reply, replied_at: new Date().toISOString() }).eq('id', id)); },
     async inquiryDelete(id) { must(await sb.from('inquiries').delete().eq('id', id)); },
 
