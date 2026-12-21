@@ -337,6 +337,13 @@ function toggleUnits(sids, date, book, keys, on) { var names = {}; tocOf(book).f
       hits.forEach(function (v) { var n = Object.assign({}, v.note), u = Object.assign({}, n.units); u[book] = (u[book] || []).filter(function (k) { return keys.indexOf(k) < 0; }); if (!u[book].length) delete u[book]; if (Object.keys(u).length) n.units = u; else delete n.units; patchSess(v.date, sid, { note: n }); }); } });
 }
 /* 수업 기록에서 쓰는 목차 고르기: 끝낸 소단원을 누르면 완료 표시, 진도 칸에도 자동으로 들어갑니다. */
+/* 오늘 수업: 학생의 과정 1 · 2 · 3 을 모두 보여 주고, 과정마다 교재(목차가 있으면 진도 고르기)를 붙입니다. */
+function courseToc(sids, date, sid) {
+  var cs = (planFor(sid, cycleYmOf(sid, date)).courses || []).filter(function (c) { return c && c.name; }); if (!cs.length) return null;
+  return h('div', { class: 'crsbox' }, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
+    return h('div', { class: 'crs' }, h('div', { class: 'crsh' }, h('span', { class: 'chip' }, '과정 ' + (i + 1)), h('b', null, c.name)),
+      bs.length ? bs.map(function (b) { return tocOf(b).length ? tocPicker(sids, date, [b]) : h('p', { class: 'small crsnob' }, h('b', null, b), ' · 목차가 없는 교재입니다. 진도는 위 "오늘 진도" 칸에 적어 주세요.'); }) : h('p', { class: 'small crsnob' }, '교재가 아직 없습니다.')); }));
+}
 function tocPicker(sids, date, books) {
   var bl = (books || []).filter(function (b, i) { return b && books.indexOf(b) === i && tocOf(b).length; }); if (!bl.length || !sids.length) return null;
   UI.tocOpen = UI.tocOpen || {};
@@ -729,7 +736,7 @@ function viewToday() {
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(s.makeup || mk), onchange: function (e) { patchSess(date, st.id, { makeup: e.target.checked }); render(true); } }), '보강 수업으로 진행')),
         field('미참석 사유', txt('reason', '미참석 사유', 'text', '예: 학교 행사')),
         h('div', { class: 'lab' }, '오늘 수업 내용 (학부모 화면에 표시됩니다)'),
-        field('오늘 진도', noteTxt('progress', '예: 일차함수의 그래프 2단원')), tocPicker([st.id], date, planBooks(st.id, date)),
+        field('오늘 진도', noteTxt('progress', '예: 일차함수의 그래프 2단원')), courseToc([st.id], date, st.id),
         h('div', { class: 'row' }, field('학습 태도', noteSel('attitude', ['매우 좋음', '좋음', '보통', '노력 필요'])), field('과제 수행 여부', noteSel('homework', ['완료', '일부 완료', '미제출', '과제 없음']))),
         field('과제', noteTxt('nextHw', '예: 교재 84–87쪽')),
         field('선생님 의견', txt('memo', '선생님 의견')),
@@ -801,7 +808,7 @@ function viewToday() {
         mem.forEach(function (x) { var n = Object.assign({}, (getSess(date, x.id) || {}).note || {}); if (p) n.progress = p; if (w) n.nextHw = w; patchSess(date, x.id, { note: n }); });
         toast(cls.name + ' ' + mem.length + '명에게 진도' + (w ? '와 과제' : '') + '를 넣었습니다.'); render(true); } },
       h('div', { class: 'between' }, h('h2', null, cls.name), h('span', { class: 'small' }, mem.length + '명 · ' + timeOn(planOn(mem[0]), dow, date) + (isAdmin() && teacherName(cls.teacher) ? ' · 담당 ' + teacherName(cls.teacher) : ''))),
-      h('div', { class: 'row' }, field('오늘 진도 (반 전체)', prog), field('과제 (반 전체)', hw)), tocPicker(mem.map(function (x) { return x.id; }), date, planBooks(mem[0].id, date)),
+      h('div', { class: 'row' }, field('오늘 진도 (반 전체)', prog), field('과제 (반 전체)', hw)), courseToc(mem.map(function (x) { return x.id; }), date, mem[0].id),
       h('div', { class: 'between' }, h('span', { class: 'small' }, '반 학생 모두에게 한 번에 들어갑니다. 학생별 특이사항은 아래에서 학생을 눌러 적어 주세요.'), h('button', { type: 'submit', class: 'btn pri' }, '반 전체에 넣기')));
   }
   var groups = [], gmap = {};
@@ -1497,7 +1504,7 @@ function planParts(st) {
   var cIn = cs.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses', value: c.name || '', placeholder: '선택 또는 직접 입력' }), b1: h('input', { type: 'text', list: 'dl-books', value: b[0] || '' }), b2: h('input', { type: 'text', list: 'dl-books', value: b[1] || '' }), b3: h('input', { type: 'text', list: 'dl-books', value: b[2] || '' }), pct: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: c.pct == null ? '' : c.pct }) }; });
   function submit(e) { e.preventDefault();
     var data = { billing: bill.value, dayList: rows ? readDayRows(rows, def) : p.dayList, startDay: bill.value === 'month' ? 1 : (+(bestPlan(st.id, ymAdd(ym, -1)).data || {}).startDay || +(bestPlan(st.id, ym).data || {}).startDay || (cyc.value ? +cyc.value.slice(8) : 1)), count: +count.value || 8, feeId: feeSel.value, next: (bestPlan(st.id, ym).data || {}).next || undefined,
-      courses: cIn.map(function (c) { return { name: c.name.value.trim(), books: [c.b1.value.trim(), c.b2.value.trim(), c.b3.value.trim()].filter(Boolean), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; }) };
+      courses: cIn.map(function (c) { return { name: c.name.value.trim(), books: [c.b1.value.trim(), c.b2.value.trim()].filter(Boolean), pct: c.pct.value === '' ? null : Math.max(0, Math.min(100, +c.pct.value)) }; }).filter(function (c) { return c.name; }) };
     /* 이 회차에 따로 넣어 둔 테스트일 · 추가 수업 · 휴원 기간은 그대로 둡니다. */
     var ownP = S.plans.get(st.id + '_' + ym) || {}; ['tests', 'extras', 'leaves'].forEach(function (k) { if (ownP[k]) data[k] = ownP[k]; });
     var f1 = firstPlanYm(st.id);
@@ -1536,7 +1543,7 @@ function planParts(st) {
     p.cls ? h('div', { class: 'note' }, p.cls.name + ' 소속 학생입니다. 반 스케줄(' + daysLabel(p) + ')을 따릅니다. 반 스케줄은 "설정 > 반 설정"에서 바꿉니다.')
       : [h('div', { class: 'col' }, rows.map(function (r) { return r.el; })), h('p', { class: 'small' }, '한 주의 요일과 시각을 정하면 매주 반복됩니다. 시각을 비우면 기본 시각(' + def + ')을 씁니다.')],
     h('div', { class: 'lab' }, '수업 과정과 교재 (최대 3과정)'),
-    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('교재 3', c.b3), field('진도율 % (목차 있는 교재는 자동)', c.pct)); }),
+    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('진도율 % (목차 있는 교재는 자동)', c.pct)); }),
     h('p', { class: 'small' }, '첫 번째로 적은 과정이 초등(초…)·중등(중…)·고등(공통수학, 대수, 미적분 등) 중 어디인지에 따라 학부모 화면의 색이 정해집니다. 과정과 교재는 목록에서 고르거나 직접 입력합니다. 교재 목록은 "설정 > 교재 목록"에서 미리 넣어 둡니다. 따로 저장하지 않은 달은 직전 달 스케줄을 그대로 씁니다.'),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 저장')));
   return { month: pick, cal: calCard, form: form, change: chg };
@@ -1856,7 +1863,7 @@ function viewSetup() {
       bp.ym ? h('button', { type: 'button', class: 'btn sm' + (cur.length ? '' : ' pri'), onclick: function () { UI.bkSid = openIt ? '' : st.id; render(true); } }, openIt ? '닫기' : (cur.length ? '교재 고치기' : '교재 넣기'))
         : h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '스케줄 먼저 만들기'));
     if (!openIt || !bp.ym) return h('li', null, headRow, h('p', { class: 'small' }, sum));
-    var cs3 = cur.concat([{}, {}, {}]).slice(0, 3), ins = cs3.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses2', value: c.name || '', placeholder: '과정 (선택 또는 직접 입력)' }), b: [0, 1, 2].map(function (i) { return h('input', { type: 'text', list: 'dl-books2', value: b[i] || '', placeholder: '교재 ' + (i + 1) }); }), pct: c.pct }; });
+    var cs3 = cur.concat([{}, {}, {}]).slice(0, 3), ins = cs3.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses2', value: c.name || '', placeholder: '과정 (선택 또는 직접 입력)' }), b: [0, 1].map(function (i) { return h('input', { type: 'text', list: 'dl-books2', value: b[i] || '', placeholder: '교재 ' + (i + 1) }); }), pct: c.pct }; });
     function saveIt(e) { e.preventDefault();
       var miss = ins.filter(function (c) { return !c.name.value.trim() && c.b.some(function (x) { return x.value.trim(); }); });
       if (miss.length) { toast('교재를 넣은 줄에는 과정 이름도 적어 주세요.'); return; }
