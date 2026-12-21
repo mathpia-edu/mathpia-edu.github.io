@@ -667,9 +667,10 @@ function viewHome() {
     hubBtn('의견 교류', newComments() ? '선생님의 새 의견 ' + newComments() + '건' : '선생님과 주고받는 학생별 의견', newComments(), function () { go('talk'); }),
     hubBtn('학생', list.length + '명 · 등록, 스케줄, 달력, 보강' + (list.filter(needConsent).length ? ' · 등록 동의 대기 ' + list.filter(needConsent).length + '명' : ''), list.filter(needConsent).length, function () { go('students', { addStudent: false, prefill: null }); }),
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
+    hubBtn('교재', '학생별 교재 · 교재 목록 · 목차를 한곳에서', 0, function () { go('setup', { setSec: 'books', tocBook: '', bkSid: '', bkHome: true }); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학부모에게 알릴 글 쓰기', 0, function () { go('notices', { noticeEdit: '' }); }),
     hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (inqOn() ? ' · 새 마음전하기 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
-    hubBtn('설정', '기본 설정, 수업료 표, 반, 교재, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
+    hubBtn('설정', '기본 설정, 수업료 표, 반, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
 }
 
 /* ---------- 원장님: 오늘 수업 (목록에서는 출석만, 세부 내용은 "자세히") ---------- */
@@ -1847,6 +1848,31 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
+  /* 학생별 교재: 학생마다 지금 쓰는 과정과 교재를 한곳에서 보고 고칩니다. (학생 > 스케줄 · 교재 와 같은 자료) */
+  var sbRows = studentList().map(function (st) {
+    var bp = bestPlan(st.id, cycleYmOf(st.id, today())), raw = bp.data || {}, cur = (raw.courses || []), openIt = UI.bkSid === st.id;
+    var sum = cur.length ? cur.map(function (c) { return c.name + (c.books && c.books.length ? ': ' + c.books.join(', ') : ': 교재 없음'); }).join(' / ') : (bp.ym ? '과정 · 교재가 아직 없습니다' : '스케줄이 아직 없습니다');
+    var headRow = h('div', { class: 'between' }, h('span', null, h('b', null, st.name), st.school ? h('span', { class: 'small' }, ' ' + sch(st)) : null),
+      bp.ym ? h('button', { type: 'button', class: 'btn sm' + (cur.length ? '' : ' pri'), onclick: function () { UI.bkSid = openIt ? '' : st.id; render(true); } }, openIt ? '닫기' : (cur.length ? '교재 고치기' : '교재 넣기'))
+        : h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '스케줄 먼저 만들기'));
+    if (!openIt || !bp.ym) return h('li', null, headRow, h('p', { class: 'small' }, sum));
+    var cs3 = cur.concat([{}, {}, {}]).slice(0, 3), ins = cs3.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses2', value: c.name || '', placeholder: '과정 (선택 또는 직접 입력)' }), b: [0, 1, 2].map(function (i) { return h('input', { type: 'text', list: 'dl-books2', value: b[i] || '', placeholder: '교재 ' + (i + 1) }); }), pct: c.pct }; });
+    function saveIt(e) { e.preventDefault();
+      var miss = ins.filter(function (c) { return !c.name.value.trim() && c.b.some(function (x) { return x.value.trim(); }); });
+      if (miss.length) { toast('교재를 넣은 줄에는 과정 이름도 적어 주세요.'); return; }
+      var courses = ins.map(function (c) { return { name: c.name.value.trim(), books: c.b.map(function (x) { return x.value.trim(); }).filter(Boolean), pct: c.pct == null ? null : c.pct }; }).filter(function (c) { return c.name; });
+      var data = Object.assign({}, raw, { courses: courses }), key = st.id + '_' + bp.ym;
+      (cyClear(), S.plans).set(key, data); UI.bkSid = '';
+      API.savePlan(st.id, bp.ym, data).then(function () { toast(st.name + ' 학생 교재를 저장했습니다.'); }, fail); render(true); }
+    return h('li', null, headRow, h('form', { class: 'sbform', onsubmit: saveIt },
+      ins.map(function (c, i) { return h('div', { class: 'sbrow' }, h('div', { class: 'lab' }, '과정 ' + (i + 1)), c.name, h('div', { class: 'sbbooks' }, c.b)); }),
+      h('p', { class: 'small' }, '교재 칸을 누르면 등록된 교재 목록이 나옵니다. 목차가 있는 교재를 고르면 수업 기록에서 목차가 자동으로 뜹니다.'),
+      h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '저장'), h('button', { type: 'button', class: 'btn', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '수업 요일 · 횟수까지 고치기'))));
+  });
+  var sbCard = h('div', { class: 'card' }, h('h2', null, '학생별 교재'),
+    h('p', { class: 'small' }, '학생마다 쓰는 과정과 교재를 여기서 한 번에 정합니다. 교재 이름, 목차도 이 화면 아래에서 함께 관리합니다.'),
+    h('datalist', { id: 'dl-courses2' }, courseList().map(function (x) { return h('option', { value: x }); })), h('datalist', { id: 'dl-books2' }, bookList().map(function (x) { return h('option', { value: x }); })),
+    sbRows.length ? h('ul', { class: 'list brklist' }, sbRows) : h('p', { class: 'small' }, '등록된 학생이 없습니다.'));
   var tocAll = s.toc || {}, tocNames = bookList(); Object.keys(tocAll).forEach(function (b) { if (tocNames.indexOf(b) < 0) tocNames.push(b); });
   var tocCard;
   if (UI.tocBook && tocNames.indexOf(UI.tocBook) >= 0) { var tb = UI.tocBook, tta = h('textarea', { rows: '18', class: 'toctxt', placeholder: '# Ⅰ. 대단원\n## 1. 중단원\n소단원\n소단원\n## 2. 중단원\n소단원' }); tta.value = tocText(tb);
@@ -1919,7 +1945,7 @@ function viewSetup() {
       h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '기간 추가'))),
     h('p', { class: 'small' }, '이미 출석 기록이 있는 날은 기록이 그대로 남습니다. 방학 때문에 다음 회차 시작일 전까지 정해진 횟수가 다 들어가지 않으면, 학생의 수업 달력에 몇 회가 남는지 안내가 나옵니다.'));
   var sec = UI.setSec || '';
-  function open(k) { return function () { UI.setSec = k; UI.tocBook = ''; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
+  function open(k) { return function () { UI.setSec = k; UI.bkHome = false; UI.tocBook = ''; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
   if (!sec) return [h('div', { class: 'hub' },
     hubBtn('기본 설정', '시작 시각, 지각 기준, 보강 요일, 입금계좌, 알림', 0, open('base')),
     hubBtn('등록 동의서', '수업료 반환 기준표 · 개인정보 활용 동의서 문구', 0, open('enroll')),
@@ -1928,7 +1954,7 @@ function viewSetup() {
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
     hubBtn('자료 백업', (bki.every ? bki.every + '일마다 자동' : '자동 백업 끔') + ' · 마지막 ' + (bki.last ? dayLabel(bki.last) : '없음'), bki.every && bki.left != null && bki.left <= 0 ? 1 : 0, open('backup')),
     hubBtn('과정 목록', courseList().length + '개 · ' + courseList().slice(0, 3).join(', ') + ' …', 0, open('courses')),
-    hubBtn('교재 목록 · 목차', (s.books || []).length + '권 · 목차 ' + Object.keys(s.toc || {}).length + '권', 0, open('books')),
+    hubBtn('교재', '학생별 교재 · 교재 목록 ' + bookList().length + '권 · 목차', 0, open('books')),
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
     hubBtn('출결 패드', '등원 · 하원 번호 입력 화면', 0, function () { go('pad'); }),
     hubBtn('시험지 백업', '기간 지난 시험지 ' + S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length + '개 · PC로 내려받고 서버에서 지우기', S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length, open('backup')),
@@ -1937,7 +1963,7 @@ function viewSetup() {
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', backup: '자료 백업', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : sec === 'backup' ? bkform : UI.tocBook ? tocCard : bform, sec === 'books' && !UI.tocBook ? tocCard : null];
+  return [sec === 'books' && UI.bkHome ? backBar('홈', function () { UI.bkHome = false; go('home'); }, '교재') : backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', backup: '자료 백업', courses: '과정 목록', books: '교재' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : sec === 'backup' ? bkform : UI.tocBook ? tocCard : sbCard, sec === 'books' && !UI.tocBook ? bform : null, sec === 'books' && !UI.tocBook ? tocCard : null];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.

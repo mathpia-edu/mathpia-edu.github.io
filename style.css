@@ -484,3 +484,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 
 .btn.inqjump{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;padding:14px 16px;border-radius:14px;background:#edf2ff;border:1.5px solid #c9d6ff;color:#1a2a6c;font-weight:800;font-size:16px}
 .btn.inqjump .small{font-weight:600;color:#3b4a8c}
+
+/* 학생별 교재 */
+.sbform{margin-top:8px;padding:12px;border-radius:12px;background:#f6f8fc}
+.sbrow{margin-bottom:10px}.sbrow>input{width:100%;margin-bottom:6px}
+.sbbooks{display:grid;grid-template-columns:1fr;gap:6px}
+@media(min-width:560px){.sbbooks{grid-template-columns:repeat(3,1fr)}}
