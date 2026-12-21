@@ -120,6 +120,20 @@ function markParts(m) { m = m || ''; if (m === '보강예정') return { base: ''
 function statLabel(s) { if (!s || !s.status) return ''; var m = markOf(s); if (s.status === '사전결석' && m) { var mp = markParts(m); return mp.base && mp.mk ? mp.base + ' · 보강 예정' : mp.mk ? '보강 예정' : m; } return s.status === '당일결석' ? '결석' : s.status; }
 /* 수업 기록은 고칠 때마다 서버에 저장하고, 동시에 이 기기에도 임시로 남겨 둡니다.
    서버 저장이 끝나면 임시본을 지우고, 저장이 안 된 채 앱이 닫혔으면 다음에 열 때 되살립니다. */
+/* 문제 확인용 정보: 이 학생의 스케줄 저장 내용과 계산된 회차를 글로 보여 줍니다. (이름 · 연락처는 넣지 않습니다) */
+function diagCard(st) {
+  if (UI.diagSid !== st.id) return h('div', { class: 'card' }, h('div', { class: 'between' }, h('span', { class: 'small' }, '회차나 달력이 이상하게 보일 때, 확인용 정보를 복사해 보내 주세요.'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.diagSid = st.id; render(true); } }, '문제 확인용 정보 보기')));
+  var out = { app: (window.C && C.APP_NAME) || '', today: today(), klass: st.klass || '', plans: {}, cycles: [], sessions: [] }, keys = [];
+  S.plans.forEach(function (v, k) { var i = k.lastIndexOf('_'); if (k.slice(0, i) !== st.id) return; var c = JSON.parse(JSON.stringify(v)); (c.courses || []).forEach(function (x) { delete x.pct; }); out.plans[k.slice(i + 1)] = c; keys.push(k.slice(i + 1)); });
+  var f = firstPlanYm(st.id), cur = cycleYmOf(st.id, today());
+  try { for (var m = f || cur, n = 0; n < 6 && m <= ymAdd(cur, 1); m = ymAdd(m, 1), n++) { var pl = planFor(st.id, m), ms = monthSessions(st.id, m), c = counts(ms);
+      out.cycles.push({ key: m, start: pl.cycleStart, end: cycleEnd(st.id, m), count: pl.count, billing: pl.billing, days: listLabel(pl.dayList), alt: pl.alt ? pl.alt.from + ' ' + listLabel(pl.alt.dayList) : '', cls: pl.cls ? 'Y' : '', done: c.done, pending: c.pending, text: cycleText(c, pl), cur: m === cur ? 'Y' : '' }); } } catch (e) { out.error = String(e && e.message || e); }
+  S.sessions.forEach(function (v) { if (v.sid !== st.id) return; out.sessions.push([v.date, v.status || '', v.confirmed ? '확정' : '', v.kind || '', v.makeup ? '보강' : '', v.makeupDate || '', markOf(v) || ''].join('/')); }); out.sessions.sort();
+  var ta = h('textarea', { rows: '10', readonly: 'readonly', class: 'toctxt' }); ta.value = JSON.stringify(out);
+  return h('div', { class: 'card' }, h('h2', null, '문제 확인용 정보'), h('p', { class: 'small' }, '아래 글 전체를 복사해서 보내 주시면 원인을 찾을 수 있습니다. 학생 이름과 연락처는 들어 있지 않습니다.'), ta,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { ta.select(); try { if (navigator.clipboard) navigator.clipboard.writeText(ta.value).then(function () { toast('복사했습니다. 채팅에 붙여 넣어 주세요.'); }, function () { document.execCommand('copy'); toast('복사했습니다.'); }); else { document.execCommand('copy'); toast('복사했습니다.'); } } catch (e) { toast('글을 길게 눌러 직접 복사해 주세요.'); } } }, '전체 복사'),
+      h('button', { type: 'button', class: 'btn', onclick: function () { UI.diagSid = ''; render(true); } }, '닫기')));
+}
 function draftKey(date, sid) { return 'mp-draft-' + sessKey(date, sid); }
 function draftPut(n) { try { localStorage.setItem(draftKey(n.date, n.sid), JSON.stringify({ t: Date.now(), s: n })); } catch (e) {} }
 function draftDrop(n, t) { try { var k = draftKey(n.date, n.sid), v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && (!t || v.t <= t)) localStorage.removeItem(k); } catch (e) {} }
@@ -1126,7 +1140,7 @@ function viewStudent() {
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { var d = lvDate.value || today(); setLeft(st.id, d, st.name + ' 학생을 퇴원 처리했습니다.'); go('students', { planId: '', stSec: '', leftView: true }); } }, '퇴원 처리'),
         h('button', { type: 'button', class: 'btn', onclick: open('') }, '취소')))]; }
   var parts = planParts(st);
-  return sec === 'cal' ? [back, parts.month, parts.cal] : sec === 'chg' ? [back, parts.month, parts.change, parts.cal] : [back, parts.month, parts.form];
+  return sec === 'cal' ? [back, parts.month, parts.cal] : sec === 'chg' ? [back, parts.month, parts.change, parts.cal] : [back, parts.month, parts.form, isAdmin() ? diagCard(st) : null];
 }
 
 /* ---------- 앱 알림(푸시) ---------- */
