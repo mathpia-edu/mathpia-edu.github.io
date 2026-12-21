@@ -1652,10 +1652,15 @@ function viewParent() {
   var pnote = h('div', { class: 'card pnote' }, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. 학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.'));
   /* 동의 전이라도 원장 · 선생님은 학부모 화면을 그대로 볼 수 있습니다. 학부모 계정에서만 동의 화면으로 막습니다. */
   if (needConsent(st) && !isStaff()) return [pushCard(), parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
+  /* 과제 · 특이사항: 최근 1개월 수업 기록에서 선생님이 적은 것만 모아 보여 줍니다. 특이사항은 적힌 것이 있을 때만 나옵니다. */
+  var recent = ss.filter(function (x) { return x.date >= since && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  var hwL = recent.filter(function (x) { return x.note.nextHw; }), spL = recent.filter(function (x) { return x.note.special; });
+  var hwCard = h('div', { class: 'card' }, h('h2', null, '과제'), hwL.length ? h('ol', { class: 'sess' }, hwL.slice(0, 5).map(function (x, i) { return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, dayLabel(x.date)), i === 0 ? h('span', { class: 'chip' }, '최근') : null, x.note.homework ? h('span', { class: 'chip mute' }, '수행 ' + x.note.homework) : null), h('div', null, x.note.nextHw)); })) : h('p', { class: 'small' }, '등록된 과제가 없습니다.'));
+  var spCard = spL.length ? h('div', { class: 'card' }, h('h2', null, '특이사항'), h('ol', { class: 'sess' }, spL.slice(0, 5).map(function (x) { return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, dayLabel(x.date))), h('div', null, x.note.special)); }))) : null;
   var cwait = (isStaff() && needConsent(st)) ? h('div', { class: 'card bkbar' }, h('div', { class: 'between' },
     h('div', null, h('b', null, '등록 동의 대기 중'), h('div', { class: 'small' }, st.name + ' 학생은 아직 학부모 동의를 받지 않았습니다. 학부모가 열면 아래 내용 대신 동의 화면이 먼저 보입니다. 원장님 · 선생님 화면에서는 그대로 보실 수 있습니다.')),
     h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'agree', calSel: '' }); } }, '동의 화면 보기'))) : null;
-  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, cwait, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, pnote, parentInquiry(st)];
+  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, cwait, payNote(st, false), head, tiles, learn, hwCard, test, spCard, report, cal, sess, paperNote, fee, pnote, parentInquiry(st)];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
