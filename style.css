@@ -497,3 +497,7 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .crsh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .crsnob{margin:4px 0}
 @media(min-width:560px){.sbbooks{grid-template-columns:repeat(2,1fr)}}
+
+/* N제 교재 */
+.njebox{padding:10px 12px;margin:6px 0;border-radius:12px;background:#fff7e8;border:1.5px solid #f3dcae}
+.njeline{margin-top:6px;padding:8px 10px;border-radius:10px;background:#fff7e8}
