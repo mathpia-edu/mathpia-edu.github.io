@@ -295,6 +295,61 @@ function feeOf(count) { var f = S.settings.fees || {}; return f[count] || ''; }
 /* 과정별 수업료 표(설정에서 미리 입력) → 학생마다 하나를 골라 지정합니다. 지정이 없으면 예전 방식(횟수별 금액)을 씁니다. */
 /* 과정 목록: 설정에서 고친 목록이 있으면 그것을, 없으면 기본 목록을 씁니다. */
 function courseList() { var l = S.settings.courses; return Array.isArray(l) && l.length ? l : (C.COURSES || []); }
+var TOC_PRESET = {"중1-1": "# Ⅰ. 수와 연산\n## 1. 소인수분해\n소수와 합성수\n소인수분해\n최대공약수와 최소공배수\n## 2. 정수와 유리수\n정수와 유리수\n수의 대소 관계\n정수와 유리수의 덧셈과 뺄셈\n정수와 유리수의 곱셈과 나눗셈\n# Ⅱ. 문자와 식\n## 1. 문자의 사용과 식\n문자의 사용\n식의 값\n일차식과 그 계산\n## 2. 일차방정식\n방정식과 그 해\n일차방정식의 풀이\n일차방정식의 활용\n# Ⅲ. 좌표평면과 그래프\n## 1. 좌표평면과 그래프\n순서쌍과 좌표\n그래프와 그 해석\n## 2. 정비례와 반비례\n정비례\n반비례", "중1-2": "# Ⅰ. 기본 도형\n## 1. 기본 도형\n점, 선, 면\n각\n위치 관계\n평행선의 성질\n## 2. 작도와 합동\n삼각형의 작도\n삼각형의 합동\n# Ⅱ. 평면도형\n## 1. 다각형\n다각형\n다각형의 내각과 외각\n## 2. 원과 부채꼴\n원과 부채꼴\n부채꼴의 호의 길이와 넓이\n# Ⅲ. 입체도형\n## 1. 다면체와 회전체\n다면체\n정다면체\n회전체\n## 2. 입체도형의 겉넓이와 부피\n기둥의 겉넓이와 부피\n뿔의 겉넓이와 부피\n구의 겉넓이와 부피\n# Ⅳ. 통계\n## 1. 대푯값\n평균, 중앙값, 최빈값\n## 2. 도수분포표와 상대도수\n줄기와 잎 그림, 도수분포표\n히스토그램과 도수분포다각형\n상대도수", "중2-1": "# Ⅰ. 수와 식\n## 1. 유리수와 순환소수\n유한소수와 순환소수\n순환소수의 분수 표현\n## 2. 식의 계산\n지수법칙\n단항식의 곱셈과 나눗셈\n다항식의 덧셈과 뺄셈\n단항식과 다항식의 곱셈과 나눗셈\n# Ⅱ. 부등식과 연립방정식\n## 1. 일차부등식\n부등식과 그 해\n부등식의 성질\n일차부등식의 풀이\n일차부등식의 활용\n## 2. 연립일차방정식\n미지수가 2개인 일차방정식\n연립방정식의 풀이\n연립방정식의 활용\n# Ⅲ. 일차함수\n## 1. 일차함수와 그 그래프\n함수\n일차함수와 그 그래프\n일차함수의 그래프의 기울기와 절편\n일차함수의 식 구하기\n일차함수의 활용\n## 2. 일차함수와 일차방정식의 관계\n일차함수와 일차방정식\n연립방정식의 해와 그래프", "중2-2": "# Ⅰ. 도형의 성질\n## 1. 삼각형의 성질\n이등변삼각형\n직각삼각형의 합동\n삼각형의 외심\n삼각형의 내심\n## 2. 사각형의 성질\n평행사변형\n여러 가지 사각형\n평행선과 넓이\n# Ⅱ. 도형의 닮음\n## 1. 도형의 닮음\n닮은 도형\n삼각형의 닮음 조건\n## 2. 평행선과 선분의 길이의 비\n삼각형에서 평행선과 선분의 길이의 비\n삼각형의 두 변의 중점을 연결한 선분\n평행선 사이의 선분의 길이의 비\n삼각형의 무게중심\n## 3. 닮음의 활용\n닮은 도형의 넓이의 비와 부피의 비\n# Ⅲ. 피타고라스 정리\n## 1. 피타고라스 정리\n피타고라스 정리\n피타고라스 정리의 활용\n# Ⅳ. 확률\n## 1. 경우의 수\n경우의 수\n## 2. 확률\n확률의 뜻과 성질\n확률의 계산", "중3-1": "# Ⅰ. 실수와 그 계산\n## 1. 제곱근과 실수\n제곱근의 뜻과 성질\n무리수와 실수\n## 2. 근호를 포함한 식의 계산\n근호를 포함한 식의 곱셈과 나눗셈\n근호를 포함한 식의 덧셈과 뺄셈\n# Ⅱ. 다항식의 곱셈과 인수분해\n## 1. 다항식의 곱셈\n곱셈 공식\n곱셈 공식의 활용\n## 2. 인수분해\n인수분해 공식\n인수분해의 활용\n# Ⅲ. 이차방정식\n## 1. 이차방정식\n이차방정식과 그 해\n인수분해를 이용한 풀이\n완전제곱식을 이용한 풀이\n근의 공식\n이차방정식의 활용\n# Ⅳ. 이차함수\n## 1. 이차함수와 그 그래프\n이차함수 y=ax²의 그래프\n이차함수 y=a(x-p)²+q의 그래프\n## 2. 이차함수 y=ax²+bx+c의 그래프\n이차함수 y=ax²+bx+c의 그래프\n이차함수의 식 구하기", "중3-2": "# Ⅰ. 삼각비\n## 1. 삼각비\n삼각비의 뜻\n삼각비의 값\n## 2. 삼각비의 활용\n길이 구하기\n넓이 구하기\n# Ⅱ. 원의 성질\n## 1. 원과 직선\n원의 현\n원의 접선\n## 2. 원주각\n원주각\n원주각의 활용\n# Ⅲ. 통계\n## 1. 산포도\n분산과 표준편차\n## 2. 상자그림과 산점도\n사분위수와 상자그림\n산점도와 상관관계", "공통수학1": "# Ⅰ. 다항식\n## 1. 다항식의 연산\n다항식의 덧셈과 뺄셈\n다항식의 곱셈\n다항식의 나눗셈\n## 2. 나머지정리와 인수분해\n항등식\n나머지정리\n인수분해\n# Ⅱ. 방정식과 부등식\n## 1. 복소수와 이차방정식\n복소수\n이차방정식의 판별식\n이차방정식의 근과 계수의 관계\n## 2. 이차방정식과 이차함수\n이차방정식과 이차함수의 관계\n이차함수의 최대, 최소\n## 3. 여러 가지 방정식과 부등식\n삼차방정식과 사차방정식\n연립이차방정식\n연립일차부등식\n이차부등식과 연립이차부등식\n# Ⅲ. 경우의 수\n## 1. 합의 법칙과 곱의 법칙\n합의 법칙과 곱의 법칙\n## 2. 순열과 조합\n순열\n조합\n# Ⅳ. 행렬\n## 1. 행렬과 그 연산\n행렬의 뜻\n행렬의 덧셈, 뺄셈과 실수배\n행렬의 곱셈", "공통수학2": "# Ⅰ. 도형의 방정식\n## 1. 평면좌표\n두 점 사이의 거리\n선분의 내분점\n## 2. 직선의 방정식\n직선의 방정식\n두 직선의 위치 관계\n점과 직선 사이의 거리\n## 3. 원의 방정식\n원의 방정식\n원과 직선의 위치 관계\n## 4. 도형의 이동\n평행이동\n대칭이동\n# Ⅱ. 집합과 명제\n## 1. 집합\n집합의 뜻과 표현\n집합 사이의 포함 관계\n집합의 연산\n## 2. 명제\n명제와 조건\n명제의 역과 대우\n충분조건과 필요조건\n명제의 증명\n절대부등식\n# Ⅲ. 함수와 그래프\n## 1. 함수\n함수\n합성함수\n역함수\n## 2. 유리함수와 무리함수\n유리함수\n무리함수", "대수": "# Ⅰ. 지수함수와 로그함수\n## 1. 지수와 로그\n거듭제곱과 거듭제곱근\n지수의 확장\n로그\n상용로그\n## 2. 지수함수와 로그함수\n지수함수\n로그함수\n지수함수와 로그함수의 활용\n# Ⅱ. 삼각함수\n## 1. 삼각함수\n일반각과 호도법\n삼각함수\n삼각함수의 그래프\n삼각함수가 포함된 방정식과 부등식\n## 2. 사인법칙과 코사인법칙\n사인법칙\n코사인법칙\n# Ⅲ. 수열\n## 1. 등차수열과 등비수열\n등차수열\n등비수열\n## 2. 수열의 합\n합의 기호 Σ\n여러 가지 수열의 합\n## 3. 수학적 귀납법\n수열의 귀납적 정의\n수학적 귀납법", "미적분Ⅰ": "# Ⅰ. 함수의 극한과 연속\n## 1. 함수의 극한\n함수의 극한\n함수의 극한값의 계산\n## 2. 함수의 연속\n함수의 연속\n연속함수의 성질\n# Ⅱ. 미분\n## 1. 미분계수와 도함수\n미분계수\n도함수\n## 2. 도함수의 활용\n접선의 방정식\n평균값 정리\n함수의 증가와 감소, 극대와 극소\n함수의 그래프와 최대, 최소\n방정식과 부등식에의 활용\n속도와 가속도\n# Ⅲ. 적분\n## 1. 부정적분과 정적분\n부정적분\n정적분\n## 2. 정적분의 활용\n넓이\n속도와 거리", "확률과 통계": "# Ⅰ. 경우의 수\n## 1. 순열과 조합\n중복순열\n같은 것이 있는 순열\n중복조합\n## 2. 이항정리\n이항정리\n# Ⅱ. 확률\n## 1. 확률의 뜻과 활용\n확률의 뜻\n확률의 덧셈정리\n여사건의 확률\n## 2. 조건부확률\n조건부확률\n사건의 독립과 종속\n독립시행의 확률\n# Ⅲ. 통계\n## 1. 확률분포\n이산확률변수와 확률분포\n이항분포\n연속확률변수와 확률분포\n정규분포\n## 2. 통계적 추정\n모집단과 표본\n모평균의 추정\n모비율의 추정", "미적분Ⅱ": "# Ⅰ. 수열의 극한\n## 1. 수열의 극한\n수열의 수렴과 발산\n수열의 극한값의 계산\n등비수열의 극한\n## 2. 급수\n급수\n등비급수\n# Ⅱ. 미분법\n## 1. 여러 가지 함수의 미분\n지수함수와 로그함수의 극한과 미분\n삼각함수의 덧셈정리\n삼각함수의 극한과 미분\n## 2. 여러 가지 미분법\n함수의 몫의 미분법\n합성함수의 미분법\n매개변수로 나타낸 함수와 음함수의 미분법\n역함수의 미분법\n이계도함수\n## 3. 도함수의 활용\n접선의 방정식\n함수의 그래프\n방정식과 부등식에의 활용\n속도와 가속도\n# Ⅲ. 적분법\n## 1. 여러 가지 적분법\n여러 가지 함수의 적분\n치환적분법\n부분적분법\n## 2. 정적분의 활용\n급수와 정적분\n넓이\n부피\n속도와 거리", "기하": "# Ⅰ. 이차곡선\n## 1. 이차곡선\n포물선\n타원\n쌍곡선\n## 2. 이차곡선과 직선\n이차곡선과 직선의 위치 관계\n이차곡선의 접선\n# Ⅱ. 공간도형과 공간좌표\n## 1. 공간도형\n직선과 평면의 위치 관계\n삼수선의 정리\n정사영\n## 2. 공간좌표\n공간에서 점의 좌표\n구의 방정식\n# Ⅲ. 벡터\n## 1. 벡터의 연산\n벡터의 뜻\n벡터의 덧셈, 뺄셈과 실수배\n## 2. 평면벡터의 성분과 내적\n평면벡터의 성분\n평면벡터의 내적\n직선과 원의 방정식"};
+/* ===== 교재 목차와 진도율 =====
+   · 설정의 toc 에 { 교재명: 목차 글 }로 둡니다. 목차 글은 "# 대단원", "## 중단원", 그냥 적은 줄 = 소단원 입니다. (들여쓰기로 구분해도 됩니다)
+   · 끝낸 단원은 그날 수업 기록의 note.units = { 교재명: [단원 키, …] }에 남습니다. 학생의 진도율 = 끝낸 소단원 수 ÷ 전체 소단원 수 */
+function parseToc(text) {
+  var lines = String(text || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).filter(function (l) { return l.trim(); }), lv;
+  if (lines.some(function (l) { return /^\s*#/.test(l); })) lv = lines.map(function (l) { var m = l.trim().match(/^(#{1,3})\s*(.*)$/); return m ? [Math.min(2, m[1].length - 1), m[2].trim()] : [2, l.trim().replace(/^[-·•]\s*/, '')]; });
+  else { var ws = lines.map(function (l) { return l.match(/^[ \t\u3000]*/)[0].replace(/\t/g, '  ').replace(/\u3000/g, '  ').length; }), set = [];
+    ws.forEach(function (w) { if (set.indexOf(w) < 0) set.push(w); }); set.sort(function (a, b) { return a - b; });
+    lv = lines.map(function (l, i) { var d = set.indexOf(ws[i]); return [set.length === 1 ? 2 : set.length === 2 ? (d ? 2 : 0) : Math.min(2, d), l.trim().replace(/^[-·•]\s*/, '')]; }); }
+  var out = [], seen = {}, l1 = '', l2 = '';
+  lv.forEach(function (x, i) { var nx = lv[i + 1], leaf = x[0] === 2 || !nx || nx[0] <= x[0], o = null; if (!x[1]) return;
+    if (x[0] === 0) { l1 = x[1]; l2 = ''; if (leaf) o = { k: l1, l1: l1, l2: '', t: l1 }; }
+    else if (x[0] === 1) { l2 = x[1]; if (leaf) { o = { k: [l1, l2].filter(Boolean).join('›'), l1: l1, l2: '', t: l2 }; } }
+    else o = { k: [l1, l2, x[1]].filter(Boolean).join('›'), l1: l1, l2: l2, t: x[1] };
+    if (o && !seen[o.k]) { seen[o.k] = 1; out.push(o); } });
+  return out;
+}
+function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc((S.settings.toc || {})[book]); return CY[key]; }
+function unitsDone(sid) { var key = 'u' + sid; if (CY[key]) return CY[key]; var o = {};
+  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
+  CY[key] = o; return o; }
+function bookProg(sid, book) { var l = tocOf(book); if (!l.length) return null; var d = unitsDone(sid)[book] || {}; return { done: l.filter(function (x) { return d[x.k]; }).length, total: l.length }; }
+/* 과정의 진도율: 목차가 있는 교재가 있으면 자동 계산, 없으면 직접 넣은 숫자 */
+function coursePct(sid, x) { var parts = (x.books || []).map(function (b) { var p = bookProg(sid, b); return p ? { book: b, done: p.done, total: p.total } : null; }).filter(Boolean);
+  if (!parts.length) return { pct: x.pct == null ? null : x.pct, auto: false, parts: [] };
+  var d = 0, t = 0; parts.forEach(function (p) { d += p.done; t += p.total; }); return { pct: t ? Math.round(d * 100 / t) : 0, auto: true, parts: parts }; }
+function planBooks(sid, date) { var pl = planFor(sid, cycleYmOf(sid, date)), out = []; (pl.courses || []).forEach(function (c) { (c.books || []).forEach(function (b) { if (b && out.indexOf(b) < 0) out.push(b); }); }); return out; }
+function toggleUnits(sids, date, book, keys, on) { var names = {}; tocOf(book).forEach(function (l) { names[l.k] = l.t; });
+  sids.forEach(function (sid) {
+    if (on) { var dn = unitsDone(sid)[book] || {}, add = keys.filter(function (k) { return !dn[k]; }); if (!add.length) return;
+      var n = Object.assign({}, (getSess(date, sid) || {}).note || {}), u = Object.assign({}, n.units || {}); u[book] = (u[book] || []).concat(add); n.units = u;
+      var pr = n.progress || ''; add.forEach(function (k) { var t = names[k] || k; if (pr.indexOf(t) < 0) pr = pr ? pr + ', ' + t : t; }); n.progress = pr.slice(0, 300);
+      patchSess(date, sid, { note: n }); }
+    else { var hits = []; S.sessions.forEach(function (v) { if (v.sid === sid && v.note && v.note.units && (v.note.units[book] || []).some(function (k) { return keys.indexOf(k) >= 0; })) hits.push(v); });
+      hits.forEach(function (v) { var n = Object.assign({}, v.note), u = Object.assign({}, n.units); u[book] = (u[book] || []).filter(function (k) { return keys.indexOf(k) < 0; }); if (!u[book].length) delete u[book]; if (Object.keys(u).length) n.units = u; else delete n.units; patchSess(v.date, sid, { note: n }); }); } });
+}
+/* 수업 기록에서 쓰는 목차 고르기: 끝낸 소단원을 누르면 완료 표시, 진도 칸에도 자동으로 들어갑니다. */
+function tocPicker(sids, date, books) {
+  var bl = (books || []).filter(function (b, i) { return b && books.indexOf(b) === i && tocOf(b).length; }); if (!bl.length || !sids.length) return null;
+  UI.tocOpen = UI.tocOpen || {};
+  return h('div', { class: 'tocpick' }, bl.map(function (b) { var leaves = tocOf(b), dn = sids.map(function (x) { return unitsDone(x)[b] || {}; });
+    function st(l) { if (!dn.every(function (d) { return d[l.k]; })) return ''; return dn.every(function (d) { return d[l.k] === date; }) ? 'today' : 'done'; }
+    var done = leaves.filter(st).length, open = !!UI.tocOpen[b];
+    var head = h('button', { type: 'button', class: 'btn tochead', 'aria-expanded': open ? 'true' : 'false', onclick: function () { UI.tocOpen[b] = !open; render(true); } }, h('span', null, h('b', null, b), ' 목차에서 진도 고르기'), h('span', { class: 'small' }, '완료 ' + done + ' / ' + leaves.length + ' · ' + Math.round(done * 100 / leaves.length) + '% ' + (open ? '▲' : '▼')));
+    if (!open) return h('div', { class: 'tocbook' }, head);
+    var g1 = []; leaves.forEach(function (l) { var a = g1[g1.length - 1]; if (!a || a.t !== l.l1) { a = { t: l.l1, g: [] }; g1.push(a); } var m = a.g[a.g.length - 1]; if (!m || m.t !== l.l2) { m = { t: l.l2, l: [] }; a.g.push(m); } m.l.push(l); });
+    var cur = (leaves.filter(function (l) { return !st(l); })[0] || leaves[leaves.length - 1]).l1;
+    return h('div', { class: 'tocbook' }, head, h('p', { class: 'small' }, '오늘 끝낸 소단원을 누르세요. 진하게 표시된 것은 오늘, 연하게 표시된 것은 전에 끝낸 단원입니다. 다시 누르면 취소됩니다.' + (sids.length > 1 ? ' 반 학생 ' + sids.length + '명에게 함께 적용됩니다.' : '')),
+      g1.map(function (a) { var al = []; a.g.forEach(function (m) { al = al.concat(m.l); }); var ad = al.filter(st).length, k = b + '|' + a.t, op = UI.tocOpen[k] == null ? a.t === cur : UI.tocOpen[k];
+        return h('div', { class: 'tocl1' }, a.t ? h('button', { type: 'button', class: 'tocl1h', 'aria-expanded': op ? 'true' : 'false', onclick: function () { UI.tocOpen[k] = !op; render(true); } }, h('b', null, a.t), h('span', { class: 'small' }, ad + ' / ' + al.length + (op ? ' ▲' : ' ▼'))) : null,
+          (op || !a.t) ? a.g.map(function (m) { var allOn = m.l.every(st);
+            return h('div', { class: 'tocl2' }, m.t ? h('div', { class: 'between' }, h('span', { class: 'tocl2h' }, m.t), h('button', { type: 'button', class: 'btn sm', onclick: function () { toggleUnits(sids, date, b, m.l.map(function (l) { return l.k; }), !allOn); render(true); } }, allOn ? '모두 취소' : '모두 완료')) : null,
+              h('div', { class: 'tocchips' }, m.l.map(function (l) { var x = st(l); return h('button', { type: 'button', class: 'tocchip' + (x ? ' ' + x : ''), 'aria-pressed': x ? 'true' : 'false', onclick: function () { toggleUnits(sids, date, b, [l.k], !x); render(true); } }, (x ? '✓ ' : '') + l.t); }))); }) : null); })); }));
+}
 function feeList() { return (S.settings.feeList || []).filter(function (x) { return x && x.name; }); }
 function feeItem(pl) { var id = pl && pl.feeId; if (!id) return null; return feeList().filter(function (x) { return x.id === id; })[0] || null; }
 function planFee(pl) { var it = feeItem(pl); return it ? (it.amount || '') : feeOf(pl ? pl.count : 8); }
@@ -633,7 +688,7 @@ function viewToday() {
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(s.makeup || mk), onchange: function (e) { patchSess(date, st.id, { makeup: e.target.checked }); render(true); } }), '보강 수업으로 진행')),
         field('미참석 사유', txt('reason', '미참석 사유', 'text', '예: 학교 행사')),
         h('div', { class: 'lab' }, '오늘 수업 내용 (학부모 화면에 표시됩니다)'),
-        field('오늘 진도', noteTxt('progress', '예: 일차함수의 그래프 2단원')),
+        field('오늘 진도', noteTxt('progress', '예: 일차함수의 그래프 2단원')), tocPicker([st.id], date, planBooks(st.id, date)),
         h('div', { class: 'row' }, field('학습 태도', noteSel('attitude', ['매우 좋음', '좋음', '보통', '노력 필요'])), field('과제 수행 여부', noteSel('homework', ['완료', '일부 완료', '미제출', '과제 없음']))),
         field('과제', noteTxt('nextHw', '예: 교재 84–87쪽')),
         field('선생님 의견', txt('memo', '선생님 의견')),
@@ -705,7 +760,7 @@ function viewToday() {
         mem.forEach(function (x) { var n = Object.assign({}, (getSess(date, x.id) || {}).note || {}); if (p) n.progress = p; if (w) n.nextHw = w; patchSess(date, x.id, { note: n }); });
         toast(cls.name + ' ' + mem.length + '명에게 진도' + (w ? '와 과제' : '') + '를 넣었습니다.'); render(true); } },
       h('div', { class: 'between' }, h('h2', null, cls.name), h('span', { class: 'small' }, mem.length + '명 · ' + timeOn(planOn(mem[0]), dow, date) + (isAdmin() && teacherName(cls.teacher) ? ' · 담당 ' + teacherName(cls.teacher) : ''))),
-      h('div', { class: 'row' }, field('오늘 진도 (반 전체)', prog), field('과제 (반 전체)', hw)),
+      h('div', { class: 'row' }, field('오늘 진도 (반 전체)', prog), field('과제 (반 전체)', hw)), tocPicker(mem.map(function (x) { return x.id; }), date, planBooks(mem[0].id, date)),
       h('div', { class: 'between' }, h('span', { class: 'small' }, '반 학생 모두에게 한 번에 들어갑니다. 학생별 특이사항은 아래에서 학생을 눌러 적어 주세요.'), h('button', { type: 'submit', class: 'btn pri' }, '반 전체에 넣기')));
   }
   var groups = [], gmap = {};
@@ -1405,7 +1460,7 @@ function planParts(st) {
     p.cls ? h('div', { class: 'note' }, p.cls.name + ' 소속 학생입니다. 반 스케줄(' + daysLabel(p) + ')을 따릅니다. 반 스케줄은 "설정 > 반 설정"에서 바꿉니다.')
       : [h('div', { class: 'col' }, rows.map(function (r) { return r.el; })), h('p', { class: 'small' }, '한 주의 요일과 시각을 정하면 매주 반복됩니다. 시각을 비우면 기본 시각(' + def + ')을 씁니다.')],
     h('div', { class: 'lab' }, '수업 과정과 교재 (최대 3과정)'),
-    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('교재 3', c.b3), field('진도율 %', c.pct)); }),
+    cIn.map(function (c, i) { return h('div', { class: 'row' }, field('과정 ' + (i + 1), c.name), field('교재 1', c.b1), field('교재 2', c.b2), field('교재 3', c.b3), field('진도율 % (목차 있는 교재는 자동)', c.pct)); }),
     h('p', { class: 'small' }, '첫 번째로 적은 과정이 초등(초…)·중등(중…)·고등(공통수학, 대수, 미적분 등) 중 어디인지에 따라 학부모 화면의 색이 정해집니다. 과정과 교재는 목록에서 고르거나 직접 입력합니다. 교재 목록은 "설정 > 교재 목록"에서 미리 넣어 둡니다. 따로 저장하지 않은 달은 직전 달 스케줄을 그대로 씁니다.'),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 저장')));
   return { month: pick, cal: calCard, form: form, change: chg };
@@ -1635,7 +1690,7 @@ function viewParent() {
   var sess = h('div', { class: 'card' }, h('h2', null, plan.billing === 'month' ? (+ym.slice(0, 4)) + '년 ' + (+ym.slice(5)) + '월 회차' : cycleRange(st.id, ym) + ' 회차'), items.length ? h('ol', { class: 'sess' }, items) : h('p', { class: 'small' }, '이 회차에 기록된 수업이 없습니다.'),
     h('p', { class: 'small' }, '보강은 수업만 해당(문제풀이·테스트 제외). 시작 전 알림만 인정, 시작 후 결석은 출석 간주.'));
   var cs = plan.courses;
-  var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var p = x.pct == null ? 0 : x.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
+  var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var cp = coursePct(st.id, x), p = cp.pct == null ? 0 : cp.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), cp.auto ? h('span', { class: 'small' }, cp.parts.map(function (q) { return (cp.parts.length > 1 ? q.book + ' ' : '') + '완료한 단원 ' + q.done + ' / ' + q.total; }).join(' · ')) : null, h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' }))); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
   var tests = ss.filter(function (s) { return s.score != null && s.score !== '' && s.date >= since; });
   var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과'), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {};
     return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '')), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, '최근 1개월 안에 입력된 점수가 없습니다.'));
@@ -1711,6 +1766,23 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
+  var tocAll = s.toc || {}, tocNames = (s.books || []).slice(); Object.keys(tocAll).forEach(function (b) { if (tocNames.indexOf(b) < 0) tocNames.push(b); });
+  var tocCard;
+  if (UI.tocBook && tocNames.indexOf(UI.tocBook) >= 0) { var tb = UI.tocBook, tta = h('textarea', { rows: '18', class: 'toctxt', placeholder: '# Ⅰ. 대단원\n## 1. 중단원\n소단원\n소단원\n## 2. 중단원\n소단원' }); tta.value = tocAll[tb] || '';
+    var guess = Object.keys(TOC_PRESET).filter(function (k) { return tb.replace(/\s/g, '').indexOf(k.replace(/\s/g, '')) >= 0 || tb.replace(/1$/, 'Ⅰ').replace(/2$/, 'Ⅱ').indexOf(k) >= 0; })[0] || '';
+    var psel = h('select', null, [h('option', { value: '' }, '과정 선택')].concat(Object.keys(TOC_PRESET).map(function (k) { var e = h('option', { value: k }, k + ' (2022 개정 교육과정)'); if (k === guess) e.selected = true; return e; })));
+    var cnt = parseToc(tocAll[tb]);
+    tocCard = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var t = tta.value.replace(/\s+$/, ''), n = parseToc(t), m = Object.assign({}, tocAll); if (t) m[tb] = t; else delete m[tb];
+        saveSettings({ toc: m }, t ? tb + ' 목차를 저장했습니다. (소단원 ' + n.length + '개)' : tb + ' 목차를 지웠습니다.'); } },
+      h('h2', null, tb + ' 목차'),
+      h('p', { class: 'small' }, '한 줄에 하나씩 적습니다. 대단원은 줄 앞에 #, 중단원은 ##, 소단원은 그냥 적습니다. 진도율은 소단원 개수로 계산합니다. (중단원 아래에 소단원이 없으면 중단원 하나를 한 단원으로 셉니다)'),
+      h('div', { class: 'row' }, field('기본 목차 불러오기', psel), h('button', { type: 'button', class: 'btn', onclick: function () { if (!psel.value) { toast('과정을 골라 주세요.'); return; } tta.value = TOC_PRESET[psel.value]; toast(psel.value + ' 기본 목차를 불러왔습니다. 교재에 맞게 고친 뒤 저장해 주세요.'); } }, '불러오기')),
+      field('목차 (대단원 # · 중단원 ## · 소단원)', tta),
+      h('p', { class: 'small' }, cnt.length ? '지금 저장된 목차: 소단원 ' + cnt.length + '개. 단원 이름을 바꾸면 그 단원의 완료 표시는 풀립니다. 순서를 바꾸거나 단원을 더하는 것은 괜찮습니다.' : '아직 저장된 목차가 없습니다.'),
+      h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '목차 저장'), h('button', { type: 'button', class: 'btn', onclick: function () { UI.tocBook = ''; render(true); } }, '닫기'))); }
+  else tocCard = h('div', { class: 'card' }, h('h2', null, '교재 목차'),
+    h('p', { class: 'small' }, '교재마다 목차(대단원 · 중단원 · 소단원)를 넣어 두면, 수업 기록에서 그 학생 교재의 목차가 자동으로 뜨고 끝낸 단원을 눌러 진도율이 계산됩니다. 목차가 없는 교재는 진도율을 직접 넣습니다.'),
+    tocNames.length ? h('ul', { class: 'list brklist' }, tocNames.map(function (b) { var n = parseToc(tocAll[b]).length; return h('li', null, h('div', { class: 'between' }, h('span', null, h('b', null, b), ' ', h('span', { class: 'small' }, n ? '소단원 ' + n + '개' : '목차 없음')), h('button', { type: 'button', class: 'btn sm' + (n ? '' : ' pri'), onclick: function () { UI.tocBook = b; render(true); window.scrollTo(0, 0); } }, n ? '목차 고치기' : '목차 넣기'))); })) : h('p', { class: 'small' }, '먼저 위에서 교재 이름을 넣고 저장해 주세요.'));
   var bki = backupInfo(), bkSel = h('select', { onchange: function () { saveSettings({ backupDays: +bkSel.value }, +bkSel.value ? bkSel.value + '일마다 자동 백업합니다.' : '자동 백업을 껐습니다.'); } }, [[1, '매일'], [3, '3일마다'], [7, '7일마다 (권장)'], [14, '14일마다'], [30, '30일마다'], [0, '자동 백업 끔']].map(function (o) { var e = h('option', { value: String(o[0]) }, o[1]); if (o[0] === bki.every) e.selected = true; return e; }));
   var bkform = h('div', { class: 'card' }, h('h2', null, '자료 백업'),
     h('p', { class: 'small' }, '전체 자료(학생 현황, 회차별 요약, 수업 기록, 수업료 납부, 스케줄, 상담, 등록 동의, 복원용 원본)를 엑셀 파일 하나로 내려받아 보관합니다. 정한 주기가 되면 원장 계정으로 PC에서 앱을 열었을 때 자동으로 내려받고, 하루 전부터 홈 화면에 알림이 뜹니다.'),
@@ -1766,7 +1838,7 @@ function viewSetup() {
       h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '기간 추가'))),
     h('p', { class: 'small' }, '이미 출석 기록이 있는 날은 기록이 그대로 남습니다. 방학 때문에 다음 회차 시작일 전까지 정해진 횟수가 다 들어가지 않으면, 학생의 수업 달력에 몇 회가 남는지 안내가 나옵니다.'));
   var sec = UI.setSec || '';
-  function open(k) { return function () { UI.setSec = k; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
+  function open(k) { return function () { UI.setSec = k; UI.tocBook = ''; UI.delId = ''; render(true); window.scrollTo(0, 0); }; }
   if (!sec) return [h('div', { class: 'hub' },
     hubBtn('기본 설정', '시작 시각, 지각 기준, 보강 요일, 입금계좌, 알림', 0, open('base')),
     hubBtn('등록 동의서', '수업료 반환 기준표 · 개인정보 활용 동의서 문구', 0, open('enroll')),
@@ -1775,7 +1847,7 @@ function viewSetup() {
     hubBtn('반 설정', (classes.length ? classes.map(function (c) { return c.name; }).join(', ') : '반 없음'), 0, open('class')),
     hubBtn('자료 백업', (bki.every ? bki.every + '일마다 자동' : '자동 백업 끔') + ' · 마지막 ' + (bki.last ? dayLabel(bki.last) : '없음'), bki.every && bki.left != null && bki.left <= 0 ? 1 : 0, open('backup')),
     hubBtn('과정 목록', courseList().length + '개 · ' + courseList().slice(0, 3).join(', ') + ' …', 0, open('courses')),
-    hubBtn('교재 목록', (s.books || []).length + '권', 0, open('books')),
+    hubBtn('교재 목록 · 목차', (s.books || []).length + '권 · 목차 ' + Object.keys(s.toc || {}).length + '권', 0, open('books')),
     hubBtn('학부모 화면 보기', '학부모에게 보이는 모습 확인', 0, function () { go('parent', { fromStudent: false }); }),
     hubBtn('출결 패드', '등원 · 하원 번호 입력 화면', 0, function () { go('pad'); }),
     hubBtn('시험지 백업', '기간 지난 시험지 ' + S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length + '개 · PC로 내려받고 서버에서 지우기', S.papers.filter(function (p) { return paperAge(p) >= PAPER_DAYS; }).length, open('backup')),
@@ -1784,7 +1856,7 @@ function viewSetup() {
       try { navigator.clipboard.writeText(url).then(function () { toast('선생님 가입 주소를 복사했습니다. 선생님에게만 보내 주세요.'); }, function () { toast(url); }); } catch (e) { toast(url); } })),
     h('p', { class: 'small' }, '아직 없는 기능: 시험지 자동 채점, 내신 예상 성취도·등급, 카카오 알림톡, 카드 결제, PrismAi 연동')];
   if (sec === 'backup') return [backBar('설정', open(''), '시험지 백업')].concat(viewBackup());
-  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', backup: '자료 백업', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : sec === 'backup' ? bkform : bform];
+  return [backBar('설정', open(''), ({ base: '기본 설정', fees: '수업료 표', enroll: '등록 동의서', qr: '상담 신청 QR', breaks: '방학 · 휴원 기간', 'class': '반 설정', backup: '자료 백업', courses: '과정 목록', books: '교재 목록' })[sec]), sec === 'base' ? base : sec === 'breaks' ? breakForm : sec === 'fees' ? feeForm : sec === 'enroll' ? enrollForm : sec === 'qr' ? qrCard : sec === 'class' ? cform : sec === 'courses' ? coform : sec === 'backup' ? bkform : UI.tocBook ? tocCard : bform, sec === 'books' && !UI.tocBook ? tocCard : null];
 }
 
 // 미리보기(체험) 화면에서 역할을 바꿀 때 쓰는 연결 고리. 실제 서버에서는 쓰이지 않습니다.
