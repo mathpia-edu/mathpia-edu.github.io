@@ -416,7 +416,7 @@ function njeText(book, r) { if (!r) return '';
 /* 줄 수: 저장된 줄 수와 "줄 추가"로 늘린 수 중 큰 쪽 */
 function njeRowN(key, date, have, base) { UI.njeN = UI.njeN || {}; return Math.max(base, have, UI.njeN[key + '|' + date] || 0); }
 function njeAddBtn(key, date, n) { return h('button', { type: 'button', class: 'btn sm njeadd', onclick: function () { var a = document.activeElement; if (a && a.blur) a.blur(); UI.njeN = UI.njeN || {}; UI.njeN[key + '|' + date] = n + 1; setTimeout(function () { render(true); }, 30); } }, '+ 줄 추가'); }
-function njeLvBox(sids, date, course, book) {
+function njeLvBox(sids, date, course, book, plain) {
   var key = njeKey(course, book), raw = (((getSess(date, sids[0]) || {}).note || {}).nje || {})[key] || {}, curRows = Array.isArray(raw.lrows) ? raw.lrows : (raw.n !== undefined ? [raw] : []);
   var st0 = njeStats(sids[0], key), prev = null; Object.keys(st0.by).sort().forEach(function (d) { if (d < date) prev = st0.by[d]; });
   var pl = prev && prev.lrows && prev.lrows[prev.lrows.length - 1], N = njeRowN(key, date, curRows.length, 1), lines = [];
@@ -438,9 +438,9 @@ function njeLvBox(sids, date, course, book) {
     cyClear(); show();
     if (bad) toast('맞은 문항 수(' + bad[0] + ')가 푼 문항 수(' + bad[1] + ')보다 많습니다. 숫자를 확인해 주세요.'); else if (rows.length) toast(book + ' 저장'); }
   lines.forEach(function (l) { [l.lv, l.vol, l.nn, l.ok].forEach(function (x) { x.onchange = save; }); }); show();
-  return h('div', { class: 'njebox' }, h('div', { class: 'between' }, h('b', null, book), h('span', { class: 'chip mute' }, '과제 · 문제풀이용')),
-    h('div', { class: 'njegrid lv' }, h('span', { class: 'lab' }, '난이도'), h('span', { class: 'lab' }, '권수'), h('span', { class: 'lab' }, '푼 문항 수'), h('span', { class: 'lab' }, '맞은 문항 수'), h('span', { class: 'lab' }, '정답율'),
-      lines.reduce(function (acc, l) { return acc.concat([l.lv, l.vol, l.nn, l.ok, l.rate]); }, [])),
+  return h('div', { class: 'njebox' + (plain ? ' plain' : '') }, h('div', { class: 'between' }, h('b', null, book), h('span', { class: 'chip mute' }, plain ? '목차 없는 교재' : '과제 · 문제풀이용')),
+    h('div', { class: 'njegrid ' + (plain ? 'p4' : 'lv') }, h('span', { class: 'lab' }, '난이도'), plain ? null : h('span', { class: 'lab' }, '권수'), h('span', { class: 'lab' }, plain ? '문항 수' : '푼 문항 수'), h('span', { class: 'lab' }, '맞은 문항 수'), h('span', { class: 'lab' }, '정답율'),
+      lines.reduce(function (acc, l) { return acc.concat(plain ? [l.lv, l.nn, l.ok, l.rate] : [l.lv, l.vol, l.nn, l.ok, l.rate]); }, [])),
     h('div', { class: 'between' }, total, njeAddBtn(key, date, N)),
     sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 화면에서 고쳐 주세요.') : null);
 }
@@ -487,7 +487,7 @@ function courseToc(sids, date, sid) {
   var cs = (planFor(sid, cycleYmOf(sid, date)).courses || []).filter(function (c) { return c && c.name; }); if (!cs.length) return null;
   return h('div', { class: 'crsbox' }, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
     return h('div', { class: 'crs' }, h('div', { class: 'crsh' }, h('span', { class: 'chip' }, '과정 ' + (i + 1)), h('b', null, c.name)),
-      bs.length ? bs.map(function (b) { return isNje(b) ? njeBox(sids, date, c.name, b) : tocOf(b).length ? tocPicker(sids, date, [b]) : h('p', { class: 'small crsnob' }, h('b', null, b), ' · 목차가 없는 교재입니다. 진도는 위 "오늘 진도" 칸에 적어 주세요.'); }) : h('p', { class: 'small crsnob' }, '교재가 아직 없습니다.')); }));
+      bs.length ? bs.map(function (b) { return isNje(b) ? njeBox(sids, date, c.name, b) : tocOf(b).length ? tocPicker(sids, date, [b]) : njeLvBox(sids, date, c.name, b, true); }) : h('p', { class: 'small crsnob' }, '교재가 아직 없습니다.')); }));
 }
 function tocPicker(sids, date, books) {
   var bl = (books || []).filter(function (b, i) { return b && books.indexOf(b) === i && tocOf(b).length; }); if (!bl.length || !sids.length) return null;
@@ -1937,7 +1937,7 @@ function viewParent() {
     h('p', { class: 'small' }, '보강은 수업만 해당(문제풀이·테스트 제외). 시작 전 알림만 인정, 시작 후 결석은 출석 간주.'));
   var cs = plan.courses;
   var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var cp = coursePct(st.id, x), p = cp.pct == null ? 0 : cp.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), cp.auto ? h('span', { class: 'small' }, cp.parts.map(function (q) { return (cp.parts.length > 1 ? q.book + ' ' : '') + '완료한 단원 ' + q.done + ' / ' + q.total; }).join(' · ')) : null, h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' })),
-      (x.books || []).filter(isNje).map(function (b) { var r = njeLast(st.id, njeKey(x.name, b)); return h('div', { class: 'njeline' }, h('b', null, b), h('span', { class: 'small' }, r ? ' ' + njeText(b, r) + ' (' + dayLabel(r.date) + ' 기준)' : ' 아직 기록이 없습니다')); })); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
+      (x.books || []).filter(function (b) { return isNje(b) || (!tocOf(b).length && njeLast(st.id, njeKey(x.name, b))); }).map(function (b) { var r = njeLast(st.id, njeKey(x.name, b)); return h('div', { class: 'njeline' }, h('b', null, b), h('span', { class: 'small' }, r ? ' ' + njeText(b, r) + ' (' + dayLabel(r.date) + ' 기준)' : ' 아직 기록이 없습니다')); })); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
   var tests = []; ss.forEach(function (s) { if (s.date < since) return; var tn = s.note || {}, d = S.days.get(s.date) || {};
     if (s.score != null && s.score !== '') tests.push({ s: s, name: tn.testName || d.testName || '테스트', range: d.testRange || '', lv: tn.testLv || '', score: s.score, goal: tn.testGoal, first: true });
     (Array.isArray(tn.moreTests) ? tn.moreTests : []).forEach(function (m) { if (m && m.score != null && m.score !== '') tests.push({ s: s, name: m.name || '테스트', range: '', lv: m.lv || '', score: m.score, goal: m.goal }); }); });
