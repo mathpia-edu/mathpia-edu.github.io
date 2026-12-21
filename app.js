@@ -379,7 +379,9 @@ function toggleUnits(sids, date, book, keys, on) { var names = {}; tocOf(book).f
 /* ===== N제 교재 (과제 · 문제풀이 수업용) =====
    이름에 "N제"가 들어간 교재는 목차 대신 "몇 번까지 풀었는지"와 "누적 정답율"만 적습니다.
    그날 수업 기록의 note.nje = { "과정›교재": { to, rate, unit } } 에 남고, 가장 최근 기록이 현재 상태입니다. */
-var NJE_BOOKS = ['MKTI 내신 N제(단원별, 100제)', 'MKTI 내신 N제(과정별 100제)', 'MKTI 내신 N제(과정별 200제)'];
+var NJE_BOOKS = ['MKTI 내신 N제(단원별, 100제)', 'MKTI 내신 N제(과정별 100제)', 'MKTI 내신 N제(과정별 200제)', 'MKTI 내신 N제(중1, 100제)', 'MKTI 내신 N제(중2, 100제)', 'MKTI 내신 N제(중3, 100제)'];
+/* 학년별 N제(이름에 "(중3, …" 처럼 학년이 들어간 것)는 난이도 · 권수 · 푼 문항 수 · 맞은 문항 수를 한 줄로 적습니다. */
+function njeLevel(book) { return /\((초|중|고)\s*\d/.test(book || ''); }
 function isNje(book) { return /N\s*제/i.test(book || ''); }
 function njeTotal(book) { var m = /(\d+)\s*제/.exec(book || ''); return m ? +m[1] : 0; }
 function njeByUnit(book) { return /단원별/.test(book || ''); }
@@ -391,7 +393,14 @@ function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== und
   S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
   recs.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
   var prev = {}, acc = {}, order = [], sumOk = 0, sumN = 0, by = {}, last = null;
-  recs.forEach(function (rc) { var rows = njeRows(rc.r).map(function (x) { var u = x.unit || '', to = +x.to || 0, base = prev[u] || 0; if (to < base) base = 0; var n = to - base;
+  recs.forEach(function (rc) {
+    var lr = rc.r && Array.isArray(rc.r.lrows) ? rc.r.lrows : (rc.r && rc.r.n !== undefined ? [rc.r] : null);
+    if (lr) { var dOk = 0, dN = 0, list = lr.filter(function (x) { return x && ((+x.n || 0) > 0 || x.lv || x.vol); }).map(function (x) { var n0 = +x.n || 0, has0 = x.ok !== undefined && x.ok !== null && x.ok !== '', ok0 = has0 ? Math.min(+x.ok || 0, n0) : null;
+        if (has0 && n0) { sumOk += ok0; sumN += n0; dOk += ok0; dN += n0; }
+        return { lv: x.lv || '', vol: x.vol || '', n: n0, ok: has0 ? +x.ok : null, drate: has0 && n0 ? Math.round(ok0 * 100 / n0) : null }; });
+      if (!list.length) return;
+      last = by[rc.date] = { date: rc.date, lrows: list, drate: dN ? Math.round(dOk * 100 / dN) : null, rate: sumN ? Math.round(sumOk * 100 / sumN) : null, rows: [], units: [] }; return; }
+    var rows = njeRows(rc.r).map(function (x) { var u = x.unit || '', to = +x.to || 0, base = prev[u] || 0; if (to < base) base = 0; var n = to - base;
       var has = x.ok !== undefined && x.ok !== null && x.ok !== ''; var a = acc[u] || (acc[u] = { ok: 0, n: 0 }); if (has && n) { sumOk += Math.min(+x.ok || 0, n); sumN += n; a.ok += Math.min(+x.ok || 0, n); a.n += n; }
       if (!(u in prev)) order.push(u); prev[u] = to; return { unit: u, to: to, base: base, n: n, ok: has ? +x.ok : null, urate: a.n ? Math.round(a.ok * 100 / a.n) : null }; });
     if (!rows.length) return;
@@ -399,13 +408,48 @@ function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== und
     last = by[rc.date] = { date: rc.date, rows: rows, rate: rate, to: rows[rows.length - 1].to, unit: rows[rows.length - 1].unit, units: order.map(function (u) { return { unit: u, to: prev[u], rate: acc[u] && acc[u].n ? Math.round(acc[u].ok * 100 / acc[u].n) : null }; }) }; });
   return (CY[ck] = { last: last, by: by }); }
 function njeLast(sid, key) { return njeStats(sid, key).last; }
-function njeText(book, r) { if (!r) return ''; var tot = njeTotal(book), us = (r.units || []).filter(function (u) { return u.unit; });
+function njeText(book, r) { if (!r) return '';
+  if (r.lrows) return r.lrows.map(function (x) { return [x.lv ? '난이도 ' + x.lv : '', x.vol ? x.vol + (/권$/.test(x.vol) ? '' : '권') : '', x.n ? x.n + '문항' + (x.ok != null ? ' 중 ' + Math.min(x.ok, x.n) + '개 맞음' : '') : '', x.drate != null ? '정답율 ' + x.drate + '%' : ''].filter(Boolean).join(' · '); }).join(' / ') + (r.rate != null && (r.lrows.length > 1 || r.rate !== r.drate) ? ' · 누적 정답율 ' + r.rate + '%' : '');
+  var tot = njeTotal(book), us = (r.units || []).filter(function (u) { return u.unit; });
   var where = us.length ? us.map(function (u) { return u.unit + ' ' + u.to + '번까지' + (u.rate != null ? ' (정답율 ' + u.rate + '%)' : ''); }).join(', ') + (tot ? ' (단원마다 ' + tot + '문제)' : '') : (r.to ? r.to + '번까지' + (tot ? ' / ' + tot + '문제' : '') : '');
   return [where, r.rate != null && r.rate !== '' ? (us.length ? '전체 ' : '누적 ') + '정답율 ' + r.rate + '%' : ''].filter(Boolean).join(' · '); }
+/* 줄 수: 저장된 줄 수와 "줄 추가"로 늘린 수 중 큰 쪽 */
+function njeRowN(key, date, have, base) { UI.njeN = UI.njeN || {}; return Math.max(base, have, UI.njeN[key + '|' + date] || 0); }
+function njeAddBtn(key, date, n) { return h('button', { type: 'button', class: 'btn sm njeadd', onclick: function () { var a = document.activeElement; if (a && a.blur) a.blur(); UI.njeN = UI.njeN || {}; UI.njeN[key + '|' + date] = n + 1; setTimeout(function () { render(true); }, 30); } }, '+ 줄 추가'); }
+function njeLvBox(sids, date, course, book) {
+  var key = njeKey(course, book), raw = (((getSess(date, sids[0]) || {}).note || {}).nje || {})[key] || {}, curRows = Array.isArray(raw.lrows) ? raw.lrows : (raw.n !== undefined ? [raw] : []);
+  var st0 = njeStats(sids[0], key), prev = null; Object.keys(st0.by).sort().forEach(function (d) { if (d < date) prev = st0.by[d]; });
+  var pl = prev && prev.lrows && prev.lrows[prev.lrows.length - 1], N = njeRowN(key, date, curRows.length, 1), lines = [];
+  for (var i = 0; i < N; i++) (function (i) { var c = curRows[i] || {};
+    lines.push({ lv: h('input', { type: 'text', maxlength: '10', value: c.lv || (i === 0 && !curRows.length && pl ? pl.lv : ''), placeholder: '예: 상', 'aria-label': '난이도 ' + (i + 1) }),
+      vol: h('input', { type: 'text', maxlength: '10', value: c.vol || (i === 0 && !curRows.length && pl ? pl.vol : ''), placeholder: '예: 2', 'aria-label': '권수 ' + (i + 1) }),
+      nn: h('input', { type: 'number', inputmode: 'numeric', min: '0', value: c.n || '', placeholder: '예: 30', 'aria-label': '푼 문항 수 ' + (i + 1) }),
+      ok: h('input', { type: 'number', inputmode: 'numeric', min: '0', value: c.ok == null ? '' : c.ok, placeholder: '예: 24', 'aria-label': '맞은 문항 수 ' + (i + 1) }),
+      rate: h('output', { class: 'njerate', 'aria-label': '정답율 ' + (i + 1) }, '–') }); })(i);
+  var total = h('p', { class: 'njeinfo' });
+  function show() { var r = njeStats(sids[0], key).by[date], qi = 0;
+    lines.forEach(function (l) { var has = l.nn.value !== '' || l.ok.value !== '', x = has && r && r.lrows ? r.lrows[qi++] : null; l.rate.textContent = x && x.drate != null ? x.drate + '%' : '–'; });
+    total.textContent = r && r.lrows && r.lrows.length > 1 && r.drate != null ? '오늘 전체 정답율 ' + r.drate + '%' : ''; }
+  function save() { var bad = null, rows = lines.map(function (l) { var n = l.nn.value === '' ? '' : Math.max(0, +l.nn.value || 0), k = l.ok.value === '' ? '' : Math.max(0, +l.ok.value || 0);
+      if (n === '' && k === '') return null; if (n !== '' && k !== '' && k > n) bad = [k, n]; return { lv: l.lv.value.trim(), vol: l.vol.value.trim(), n: n === '' ? 0 : n, ok: k }; }).filter(Boolean);
+    sids.forEach(function (sid) { var nt = Object.assign({}, (getSess(date, sid) || {}).note || {}), m = Object.assign({}, nt.nje || {});
+      if (!rows.length) delete m[key]; else m[key] = { lrows: rows };
+      if (Object.keys(m).length) nt.nje = m; else delete nt.nje; patchSess(date, sid, { note: nt }); });
+    cyClear(); show();
+    if (bad) toast('맞은 문항 수(' + bad[0] + ')가 푼 문항 수(' + bad[1] + ')보다 많습니다. 숫자를 확인해 주세요.'); else if (rows.length) toast(book + ' 저장'); }
+  lines.forEach(function (l) { [l.lv, l.vol, l.nn, l.ok].forEach(function (x) { x.onchange = save; }); }); show();
+  return h('div', { class: 'njebox' }, h('div', { class: 'between' }, h('b', null, book), h('span', { class: 'chip mute' }, '과제 · 문제풀이용')),
+    h('div', { class: 'njegrid lv' }, h('span', { class: 'lab' }, '난이도'), h('span', { class: 'lab' }, '권수'), h('span', { class: 'lab' }, '푼 문항 수'), h('span', { class: 'lab' }, '맞은 문항 수'), h('span', { class: 'lab' }, '정답율'),
+      lines.reduce(function (acc, l) { return acc.concat([l.lv, l.vol, l.nn, l.ok, l.rate]); }, [])),
+    h('div', { class: 'between' }, total, njeAddBtn(key, date, N)),
+    sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 화면에서 고쳐 주세요.') : null);
+}
 function njeBox(sids, date, course, book) {
+  if (njeLevel(book)) return njeLvBox(sids, date, course, book);
   var key = njeKey(course, book), tot = njeTotal(book), multi = njeByUnit(book), todayRows = njeRows((((getSess(date, sids[0]) || {}).note || {}).nje || {})[key]);
   var st0 = njeStats(sids[0], key), prev = null; Object.keys(st0.by).sort().forEach(function (d) { if (d < date) prev = st0.by[d]; });
-  var lines = []; for (var i = 0; i < (multi ? 3 : 1); i++) { (function (i) { var tr = todayRows[i] || {}, pu = prev && prev.units && prev.units.filter(function (u) { return u.unit; })[i];
+  var rowN = multi ? njeRowN(key, date, todayRows.length, 3) : 1;
+  var lines = []; for (var i = 0; i < rowN; i++) { (function (i) { var tr = todayRows[i] || {}, pu = prev && prev.units && prev.units.filter(function (u) { return u.unit; })[i];
       lines.push({ unit: multi ? h('input', { type: 'text', value: tr.unit || '', placeholder: pu ? '지난번: ' + pu.unit : '예: ' + (i + 1) + '단원', 'aria-label': '단원 ' + (i + 1) }) : null,
         to: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: tot || '9999', value: tr.to || '', placeholder: multi ? (pu ? '지난번 ' + pu.to + '번' : '예: 35') : (prev && prev.to ? '지난번 ' + prev.to + '번' : '예: 35'), 'aria-label': '몇 번까지 ' + (i + 1) }),
         ok: h('input', { type: 'number', inputmode: 'numeric', min: '0', value: tr.ok == null ? '' : tr.ok, placeholder: '예: 10', 'aria-label': '맞은 문제 수 ' + (i + 1) }),
@@ -434,6 +478,7 @@ function njeBox(sids, date, course, book) {
     multi ? h('div', { class: 'njegrid' }, h('span', { class: 'lab' }, '단원'), h('span', { class: 'lab' }, '몇 번까지' + (tot ? ' (/' + tot + ')' : '')), h('span', { class: 'lab' }, '오늘 맞은 수'), h('span', { class: 'lab' }, '단원 정답율'),
         lines.reduce(function (acc, l) { return acc.concat([l.unit, l.to, l.ok, l.rate]); }, []))
       : h('div', { class: 'row' }, field('몇 번까지 풀었나요' + (tot ? ' (전체 ' + tot + '문제)' : ''), lines[0].to), field('오늘 맞은 문제 수', lines[0].ok), field('오늘 정답율', lines[0].rate)), h('div', { class: 'njesum' }, total), info,
+    multi ? h('div', { class: 'njeaddrow' }, njeAddBtn(key, date, rowN)) : null,
     multi ? h('p', { class: 'small' }, '오늘 푼 단원만 적으면 됩니다. 쓰지 않는 줄은 비워 두세요. 단원 정답율은 그 단원을 처음 푼 날부터 지금까지 합친 값입니다.') : null,
     sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 화면에서 고쳐 주세요.') : null);
 }

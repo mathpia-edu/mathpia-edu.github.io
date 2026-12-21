@@ -516,3 +516,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .njerate{display:block;text-align:center;font-weight:800;color:#7a4b00;padding:8px 4px;border-radius:10px;background:#fff;border:1.5px dashed #f0c36b;min-height:20px}
 .njesum{margin:8px 0 2px;padding:8px 12px;border-radius:10px;background:#7a4b00;color:#fff;display:inline-block}
 .njetotal{font-size:15.5px}
+
+.njegrid.lv{grid-template-columns:1fr 1fr 1.1fr 1.1fr .9fr}
+.njegrid.lv .lab{font-size:12px;white-space:nowrap}
+
+.btn.njeadd{background:#fff;border:1.5px dashed #e0b25a;color:#7a4b00;font-weight:800}
+.njeaddrow{text-align:right;margin:2px 0 6px}
