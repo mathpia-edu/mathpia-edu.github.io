@@ -1650,8 +1650,12 @@ function viewParent() {
   var paperNote = myPapers.length ? h('div', { class: 'card' }, h('h2', null, '채점한 시험지'), h('p', { class: 'small' }, '올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다. 그 뒤에는 점수만 남습니다.'),
     h('ul', { class: 'sess' }, myPapers.map(function (p) { var left = Math.max(0, Math.ceil(PAPER_DAYS - paperAge(p))); return h('li', null, h('div', { class: 'between' }, h('div', null, h('b', null, dayLabel(p.date)), h('div', { class: 'small' }, left ? left + '일 남음' : '기간 지남')), h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '시험지 보기'))); }))) : null;
   var pnote = h('div', { class: 'card pnote' }, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. 학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.'));
-  if (needConsent(st)) return [admin ? null : pushCard(), admin ? null : parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
-  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, pnote, parentInquiry(st)];
+  /* 동의 전이라도 원장 · 선생님은 학부모 화면을 그대로 볼 수 있습니다. 학부모 계정에서만 동의 화면으로 막습니다. */
+  if (needConsent(st) && !isStaff()) return [pushCard(), parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
+  var cwait = (isStaff() && needConsent(st)) ? h('div', { class: 'card bkbar' }, h('div', { class: 'between' },
+    h('div', null, h('b', null, '등록 동의 대기 중'), h('div', { class: 'small' }, st.name + ' 학생은 아직 학부모 동의를 받지 않았습니다. 학부모가 열면 아래 내용 대신 동의 화면이 먼저 보입니다. 원장님 · 선생님 화면에서는 그대로 보실 수 있습니다.')),
+    h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'agree', calSel: '' }); } }, '동의 화면 보기'))) : null;
+  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, cwait, payNote(st, false), head, tiles, report, cal, sess, learn, test, paperNote, fee, pnote, parentInquiry(st)];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
