@@ -299,6 +299,10 @@ var TOC_PRESET = {"중1-1": "# Ⅰ. 수와 연산\n## 1. 소인수분해\n소수
 /* ===== 교재 목차와 진도율 =====
    · 설정의 toc 에 { 교재명: 목차 글 }로 둡니다. 목차 글은 "# 대단원", "## 중단원", 그냥 적은 줄 = 소단원 입니다. (들여쓰기로 구분해도 됩니다)
    · 끝낸 단원은 그날 수업 기록의 note.units = { 교재명: [단원 키, …] }에 남습니다. 학생의 진도율 = 끝낸 소단원 수 ÷ 전체 소단원 수 */
+/* 원장님이 차례 사진을 보내 주신 교재의 실제 목차 (앱에 미리 등록). 설정에서 같은 이름으로 목차를 저장하면 그쪽이 우선합니다. */
+var TOC_BOOKS = {"수학의 바이블 개념ON 중학수학 2-1": "# Ⅰ. 수와 식\n## 01. 유리수와 순환소수\n유한소수와 무한소수\n순환소수\n유한소수로 나타낼 수 있는 분수\n순환소수를 분수로 나타내기 (1)\n순환소수를 분수로 나타내기 (2)\n## 02. 단항식의 계산\n지수법칙 (1)\n지수법칙 (2)\n단항식의 곱셈\n단항식의 나눗셈\n단항식의 곱셈과 나눗셈의 혼합 계산\n## 03. 다항식의 계산\n다항식의 덧셈과 뺄셈\n이차식의 덧셈과 뺄셈\n단항식과 다항식의 곱셈\n다항식과 단항식의 나눗셈\n다항식의 혼합 계산\n식의 값, 식의 대입\n# Ⅱ. 일차부등식\n## 04. 일차부등식의 풀이\n부등식과 그 해\n부등식의 성질\n일차부등식의 풀이\n여러 가지 일차부등식의 풀이\n## 05. 일차부등식의 활용\n일차부등식의 활용 (1)\n일차부등식의 활용 (2)\n일차부등식의 활용 (3)\n# Ⅲ. 연립일차방정식\n## 06. 연립일차방정식의 풀이\n미지수가 2개인 일차방정식\n미지수가 2개인 연립일차방정식\n연립일차방정식의 풀이 - 대입법\n연립일차방정식의 풀이 - 가감법\n여러 가지 연립방정식의 풀이\n해가 특수한 연립방정식\n## 07. 연립일차방정식의 활용\n연립일차방정식의 활용 (1)\n연립일차방정식의 활용 (2)\n연립일차방정식의 활용 (3)\n연립일차방정식의 활용 (4)\n# Ⅳ. 일차함수\n## 08. 일차함수와 그래프 (1)\n함수\n함숫값\n일차함수\n일차함수 y=ax+b의 그래프 (1)\n일차함수 y=ax+b의 그래프 (2)\n일차함수의 그래프의 x절편, y절편\n일차함수의 그래프의 기울기\n## 09. 일차함수와 그래프 (2)\n일차함수 y=ax+b의 그래프의 성질\n일차함수의 그래프의 평행과 일치\n일차함수의 식 구하기 (1)\n일차함수의 식 구하기 (2)\n일차함수의 활용\n## 10. 일차함수와 일차방정식의 관계\n일차함수와 일차방정식\n직선의 방정식\n일차함수의 그래프와 연립일차방정식의 해\n연립방정식의 해의 개수와 그래프의 위치 관계"};
+function tocText(book) { var t = (S.settings.toc || {})[book]; return typeof t === 'string' && t.trim() ? t : (TOC_BOOKS[book] || ''); }
+function bookList() { var out = (S.settings.books || []).slice(); Object.keys(TOC_BOOKS).forEach(function (b) { if (out.indexOf(b) < 0) out.push(b); }); return out; }
 function parseToc(text) {
   var lines = String(text || '').split('\n').map(function (l) { return l.replace(/\s+$/, ''); }).filter(function (l) { return l.trim(); }), lv;
   if (lines.some(function (l) { return /^\s*#/.test(l); })) lv = lines.map(function (l) { var m = l.trim().match(/^(#{1,3})\s*(.*)$/); return m ? [Math.min(2, m[1].length - 1), m[2].trim()] : [2, l.trim().replace(/^[-·•]\s*/, '')]; });
@@ -313,7 +317,7 @@ function parseToc(text) {
     if (o && !seen[o.k]) { seen[o.k] = 1; out.push(o); } });
   return out;
 }
-function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc((S.settings.toc || {})[book]); return CY[key]; }
+function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc(tocText(book)); return CY[key]; }
 function unitsDone(sid) { var key = 'u' + sid; if (CY[key]) return CY[key]; var o = {};
   S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
   CY[key] = o; return o; }
@@ -1522,7 +1526,7 @@ function planParts(st) {
   } else if (p.cls && isAdmin()) chg = h('div', { class: 'card' }, h('h2', null, '지정일부터 수업 요일 변경'), h('p', { class: 'small' }, p.cls.name + ' 소속 학생은 반 스케줄을 따릅니다. 이 학생만 요일을 바꾸려면 학생 정보에서 반을 "반 없음"으로 바꾼 뒤 이곳에서 정해 주세요.'));
   var form = h('form', { class: 'card', onsubmit: submit }, h('h2', null, (p.billing === 'month' ? (+ym.slice(5)) + '월 ' : '') + '스케줄 · 과정 · 교재'),
     h('datalist', { id: 'dl-courses' }, courseList().map(function (x) { return h('option', { value: x }); })),
-    h('datalist', { id: 'dl-books' }, (S.settings.books || []).map(function (x) { return h('option', { value: x }); })),
+    h('datalist', { id: 'dl-books' }, bookList().map(function (x) { return h('option', { value: x }); })),
     h('div', { class: 'note' }, p.billing === 'month' ? (own ? '이 달 스케줄이 저장되어 있습니다.' : p.from ? ((+p.from.slice(5)) + '월 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 달부터 새 스케줄이 적용됩니다.') : '아직 저장된 스케줄이 없습니다.') : (own ? '이 회차(' + cycleRange(st.id, ym) + ') 스케줄이 저장되어 있습니다.' : p.from ? '앞 회차 스케줄을 그대로 이어서 쓰는 중입니다. 저장하면 이 회차(' + cycleRange(st.id, ym) + ')부터 새 스케줄이 적용됩니다.' : '아직 저장된 스케줄이 없습니다.')),
     h('div', { class: 'row' }, field('수업료 결제 기준', bill), field('수업료 회차 시작일', cyc), field(p.billing === 'month' ? '월 수업 횟수' : '한 회차 수업 횟수', count), field('수업료 (과정별 수업료 표에서 선택)', feeSel)),
     fl.length ? null : h('p', { class: 'small' }, '고를 수업료가 없습니다. "설정 > 수업료 표"에서 과정별 수업료를 먼저 입력해 주세요.'),
@@ -1843,12 +1847,12 @@ function viewSetup() {
   var bform = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var books = btxt.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); saveSettings({ books: books }, '교재 목록을 저장했습니다. (' + books.length + '권)'); } },
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
-  var tocAll = s.toc || {}, tocNames = (s.books || []).slice(); Object.keys(tocAll).forEach(function (b) { if (tocNames.indexOf(b) < 0) tocNames.push(b); });
+  var tocAll = s.toc || {}, tocNames = bookList(); Object.keys(tocAll).forEach(function (b) { if (tocNames.indexOf(b) < 0) tocNames.push(b); });
   var tocCard;
-  if (UI.tocBook && tocNames.indexOf(UI.tocBook) >= 0) { var tb = UI.tocBook, tta = h('textarea', { rows: '18', class: 'toctxt', placeholder: '# Ⅰ. 대단원\n## 1. 중단원\n소단원\n소단원\n## 2. 중단원\n소단원' }); tta.value = tocAll[tb] || '';
+  if (UI.tocBook && tocNames.indexOf(UI.tocBook) >= 0) { var tb = UI.tocBook, tta = h('textarea', { rows: '18', class: 'toctxt', placeholder: '# Ⅰ. 대단원\n## 1. 중단원\n소단원\n소단원\n## 2. 중단원\n소단원' }); tta.value = tocText(tb);
     var guess = Object.keys(TOC_PRESET).filter(function (k) { return tb.replace(/\s/g, '').indexOf(k.replace(/\s/g, '')) >= 0 || tb.replace(/1$/, 'Ⅰ').replace(/2$/, 'Ⅱ').indexOf(k) >= 0; })[0] || '';
     var psel = h('select', null, [h('option', { value: '' }, '과정 선택')].concat(Object.keys(TOC_PRESET).map(function (k) { var e = h('option', { value: k }, k + ' (2022 개정 교육과정)'); if (k === guess) e.selected = true; return e; })));
-    var cnt = parseToc(tocAll[tb]);
+    var cnt = parseToc(tocText(tb));
     tocCard = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var t = tta.value.replace(/\s+$/, ''), n = parseToc(t), m = Object.assign({}, tocAll); if (t) m[tb] = t; else delete m[tb];
         saveSettings({ toc: m }, t ? tb + ' 목차를 저장했습니다. (소단원 ' + n.length + '개)' : tb + ' 목차를 지웠습니다.'); } },
       h('h2', null, tb + ' 목차'),
@@ -1859,7 +1863,7 @@ function viewSetup() {
       h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '목차 저장'), h('button', { type: 'button', class: 'btn', onclick: function () { UI.tocBook = ''; render(true); } }, '닫기'))); }
   else tocCard = h('div', { class: 'card' }, h('h2', null, '교재 목차'),
     h('p', { class: 'small' }, '교재마다 목차(대단원 · 중단원 · 소단원)를 넣어 두면, 수업 기록에서 그 학생 교재의 목차가 자동으로 뜨고 끝낸 단원을 눌러 진도율이 계산됩니다. 목차가 없는 교재는 진도율을 직접 넣습니다.'),
-    tocNames.length ? h('ul', { class: 'list brklist' }, tocNames.map(function (b) { var n = parseToc(tocAll[b]).length; return h('li', null, h('div', { class: 'between' }, h('span', null, h('b', null, b), ' ', h('span', { class: 'small' }, n ? '소단원 ' + n + '개' : '목차 없음')), h('button', { type: 'button', class: 'btn sm' + (n ? '' : ' pri'), onclick: function () { UI.tocBook = b; render(true); window.scrollTo(0, 0); } }, n ? '목차 고치기' : '목차 넣기'))); })) : h('p', { class: 'small' }, '먼저 위에서 교재 이름을 넣고 저장해 주세요.'));
+    tocNames.length ? h('ul', { class: 'list brklist' }, tocNames.map(function (b) { var n = parseToc(tocText(b)).length; return h('li', null, h('div', { class: 'between' }, h('span', null, h('b', null, b), ' ', h('span', { class: 'small' }, n ? '소단원 ' + n + '개' + (TOC_BOOKS[b] && !(tocAll[b] || '').trim() ? ' · 차례 사진으로 등록' : '') : '목차 없음')), h('button', { type: 'button', class: 'btn sm' + (n ? '' : ' pri'), onclick: function () { UI.tocBook = b; render(true); window.scrollTo(0, 0); } }, n ? '목차 고치기' : '목차 넣기'))); })) : h('p', { class: 'small' }, '먼저 위에서 교재 이름을 넣고 저장해 주세요.'));
   var bki = backupInfo(), bkSel = h('select', { onchange: function () { saveSettings({ backupDays: +bkSel.value }, +bkSel.value ? bkSel.value + '일마다 자동 백업합니다.' : '자동 백업을 껐습니다.'); } }, [[1, '매일'], [3, '3일마다'], [7, '7일마다 (권장)'], [14, '14일마다'], [30, '30일마다'], [0, '자동 백업 끔']].map(function (o) { var e = h('option', { value: String(o[0]) }, o[1]); if (o[0] === bki.every) e.selected = true; return e; }));
   var bkform = h('div', { class: 'card' }, h('h2', null, '자료 백업'),
     h('p', { class: 'small' }, '전체 자료(학생 현황, 회차별 요약, 수업 기록, 수업료 납부, 스케줄, 상담, 등록 동의, 복원용 원본)를 엑셀 파일 하나로 내려받아 보관합니다. 정한 주기가 되면 원장 계정으로 PC에서 앱을 열었을 때 자동으로 내려받고, 하루 전부터 홈 화면에 알림이 뜹니다.'),
