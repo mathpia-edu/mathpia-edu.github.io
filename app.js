@@ -857,6 +857,7 @@ function viewToday() {
     var extra = [s.score != null && s.score !== '' ? s.score + '점' : '', s.note && Object.keys(s.note).length ? '수업 내용 입력됨' : '', s.memo ? '의견 있음' : '', papersOf(st.id, date).length ? '시험지 ' + papersOf(st.id, date).length + '개' : '', commentsOf(st.id, date).length ? '의견 ' + commentsOf(st.id, date).length + '건' : '', s.reason ? '사유 있음' : ''].filter(Boolean).join(' · ');
     var kind = s.kind || (sched ? '수업' : '자습'), note = s.note || {};
     function setNote(k, v) { var n = Object.assign({}, (getSess(date, st.id) || {}).note || {}); if (v) n[k] = v; else delete n[k]; patchSess(date, st.id, { note: n }); }
+    function noteNum(k, ph) { var inp = h('input', { type: 'number', inputmode: 'numeric', value: note[k] == null ? '' : note[k], placeholder: ph, onchange: function () { setNote(k, inp.value === '' ? '' : +inp.value); } }); return inp; }
     function noteTxt(k, ph) { var inp = h('input', { type: 'text', value: note[k] || '', placeholder: ph, onchange: function () { setNote(k, inp.value.trim()); } }); return inp; }
     function noteSel(k, opts) { var sel = h('select', { onchange: function () { setNote(k, sel.value); } }, [h('option', { value: '' }, '선택 안 함')].concat(opts.map(function (o) { var e = h('option', { value: o }, o); if (note[k] === o) e.selected = true; return e; }))); return sel; }
     function kindBtn(v) { return h('button', { type: 'button', class: 'btn sm', 'aria-pressed': kind === v ? 'true' : 'false', onclick: function () { patchSess(date, st.id, { kind: v }); render(true); } }, v); }
@@ -875,7 +876,16 @@ function viewToday() {
       field('특이사항 (이 학생만 · 학부모 화면에 표시)', noteTxt('special', '예: 서술형 풀이가 좋아졌습니다')),
       open ? h('div', { class: 'editor' },
         h('div', { class: 'lab' }, '수업 출석인지 자습인지'), h('div', { class: 'seg' }, kindBtn('수업'), kindBtn('자습'), h('span', { class: 'small' }, '자습은 회차에 넣지 않습니다.')),
-        h('div', { class: 'row' }, field('테스트 점수', txt('score', '테스트 점수', 'number'))),
+        h('div', { class: 'testbox' }, h('div', { class: 'lab' }, '테스트'),
+          h('div', { class: 'testgrid' }, field('시험지명', noteTxt('testName', '예: 2단원 단원평가')), field('난이도', noteTxt('testLv', '예: 상')), field('점수', txt('score', '테스트 점수', 'number', '예: 85')), field('목표 점수', noteNum('testGoal', '예: 90'))),
+          h('div', { class: 'lab' }, '시험지 스캔본 올리기 (사진 · PDF, 학부모는 올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다)'),
+        (function () { var list = papersOf(st.id, date), file = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, 'aria-label': st.name + ' 시험지 파일' });
+            file.addEventListener('change', function () { var fs = Array.prototype.slice.call(file.files || []); if (!fs.length) return;
+              var big = fs.filter(function (f) { return f.size > 15 * 1024 * 1024; }); if (big.length) { toast('파일 하나는 15MB 이하여야 합니다: ' + big[0].name); file.value = ''; return; }
+              toast('시험지 ' + fs.length + '개를 올리는 중입니다.'); var i = 0;
+              (function next() { if (i >= fs.length) { toast('시험지 ' + fs.length + '개를 올렸습니다.'); reloadPapers(); return; } API.uploadPaper(st.id, date, fs[i++]).then(next, function (e) { fail(e); reloadPapers(); }); })(); });
+            return h('div', { class: 'col' }, file, list.length ? h('ul', { class: 'sess' }, list.map(function (p) { return h('li', null, h('div', { class: 'between' }, h('span', { class: 'small' }, (p.name || '시험지') + (paperAge(p) >= PAPER_DAYS ? ' · 공개 기간 지남' : '')),
+              h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '보기'), h('button', { type: 'button', class: 'btn sm', onclick: function () { if (UI.delId !== p.id) { UI.delId = p.id; toast('한 번 더 누르면 이 시험지를 지웁니다.'); return; } UI.delId = ''; API.deletePaper(p).then(reloadPapers, fail); } }, '삭제')))); })) : null); })()),
         isAdmin() ? null : h('p', { class: 'small' }, '등원 · 하원 시각은 원장님만 고칠 수 있습니다.'),
         h('div', { class: 'lab' }, '참여 확인'), h('div', { class: 'seg' }, chk('lesson', '수업'), chk('solve', '문제풀이'), chk('test', '테스트'),
           h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!(s.makeup || mk), onchange: function (e) { patchSess(date, st.id, { makeup: e.target.checked }); render(true); } }), '보강 수업으로 진행')),
@@ -886,14 +896,6 @@ function viewToday() {
         field('과제', noteTxt('nextHw', '예: 교재 84–87쪽')),
         field('선생님 의견', txt('memo', '선생님 의견')),
         s.confirmed ? null : tempBtn(date, true),
-        h('div', { class: 'lab' }, '시험지 스캔 (학부모는 올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다)'),
-        (function () { var list = papersOf(st.id, date), file = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, 'aria-label': st.name + ' 시험지 파일' });
-          file.addEventListener('change', function () { var fs = Array.prototype.slice.call(file.files || []); if (!fs.length) return;
-            var big = fs.filter(function (f) { return f.size > 15 * 1024 * 1024; }); if (big.length) { toast('파일 하나는 15MB 이하여야 합니다: ' + big[0].name); file.value = ''; return; }
-            toast('시험지 ' + fs.length + '개를 올리는 중입니다.'); var i = 0;
-            (function next() { if (i >= fs.length) { toast('시험지 ' + fs.length + '개를 올렸습니다.'); reloadPapers(); return; } API.uploadPaper(st.id, date, fs[i++]).then(next, function (e) { fail(e); reloadPapers(); }); })(); });
-          return h('div', { class: 'col' }, file, list.length ? h('ul', { class: 'sess' }, list.map(function (p) { return h('li', null, h('div', { class: 'between' }, h('span', { class: 'small' }, (p.name || '시험지') + (paperAge(p) >= PAPER_DAYS ? ' · 공개 기간 지남' : '')),
-            h('div', { class: 'seg' }, h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '보기'), h('button', { type: 'button', class: 'btn sm', onclick: function () { if (UI.delId !== p.id) { UI.delId = p.id; toast('한 번 더 누르면 이 시험지를 지웁니다.'); return; } UI.delId = ''; API.deletePaper(p).then(reloadPapers, fail); } }, '삭제')))); })) : null); })(),
         h('div', { class: 'lab' }, '원장님·선생님 의견 교류 (학부모에게 보이지 않습니다)'),
         staffThread(st, date),
         s.status ? h('div', null, s.confirmed ? h('button', { type: 'button', class: 'btn sm', onclick: function () { patchSess(date, st.id, { confirmed: false, confirmedAt: '' }); render(true); } }, '확정 취소')
@@ -1928,9 +1930,10 @@ function viewParent() {
   var cs = plan.courses;
   var learn = h('div', { class: 'card' }, h('h2', null, '수업 과정과 교재'), cs.length ? cs.map(function (x) { var cp = coursePct(st.id, x), p = cp.pct == null ? 0 : cp.pct; return h('div', { class: 'col' }, h('div', { class: 'between' }, h('b', null, x.name), h('b', { class: 'acc' }, p + '%')), h('span', { class: 'small' }, '교재 · ' + ((x.books || []).length ? x.books.join(', ') : '미정')), cp.auto ? h('span', { class: 'small' }, cp.parts.map(function (q) { return (cp.parts.length > 1 ? q.book + ' ' : '') + '완료한 단원 ' + q.done + ' / ' + q.total; }).join(' · ')) : null, h('div', { class: 'bar' }, h('i', { style: 'width:' + p + '%' })),
       (x.books || []).filter(isNje).map(function (b) { var r = njeLast(st.id, njeKey(x.name, b)); return h('div', { class: 'njeline' }, h('b', null, b), h('span', { class: 'small' }, r ? ' ' + njeText(b, r) + ' (' + dayLabel(r.date) + ' 기준)' : ' 아직 기록이 없습니다')); })); }) : h('p', { class: 'small' }, '등록된 수업 과정이 없습니다.'));
-  var tests = ss.filter(function (s) { return s.score != null && s.score !== '' && s.date >= since; });
+  var paperAgeOk = true, tests = ss.filter(function (s) { return s.score != null && s.score !== '' && s.date >= since; });
   var test = h('div', { class: 'card' }, h('h2', null, '테스트 결과'), tests.length ? h('ol', { class: 'sess' }, tests.map(function (s) { var d = S.days.get(s.date) || {};
-    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '')), h('b', { class: 'score' }, s.score + '점'))); })) : h('p', { class: 'small' }, (byCycle ? '이번 회차에 입력된 점수가 없습니다.' : '최근 1개월 안에 입력된 점수가 없습니다.')));
+    var tn = s.note || {}, goal = tn.testGoal != null && tn.testGoal !== '' ? +tn.testGoal : null, tp = admin || paperAgeOk ? papersOf(st.id, s.date).filter(function (p) { return admin || paperAge(p) < PAPER_DAYS; }) : [];
+    return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(s.date)), h('span', null, (tn.testName || d.testName || '테스트') + (d.testRange ? ' · ' + d.testRange : '') + (tn.testLv ? ' · 난이도 ' + tn.testLv : '')), h('b', { class: 'score' }, s.score + '점'), goal != null ? h('span', { class: 'chip ' + (s.score >= goal ? 'ok' : 'mute') }, '목표 ' + goal + '점' + (s.score >= goal ? ' 달성' : '')) : null), paperLinks(tp)); })) : h('p', { class: 'small' }, (byCycle ? '이번 회차에 입력된 점수가 없습니다.' : '최근 1개월 안에 입력된 점수가 없습니다.')));
   var fee = h('div', { class: 'card' }, h('h2', null, '수업료'), h('p', null, (plan.billing === 'month' ? '매월 1일 결제' : '회차 기준 결제 (' + dayLabel(plan.cycleStart) + ' 시작)') + ' · 월 ' + per + '회' + (planFee(plan) ? ' · ' + planFee(plan) : '')), S.settings.account ? h('div', { class: 'acct' }, h('span', { class: 'lab' }, acctLabel()), h('b', { class: 'acctno' }, S.settings.account), h('button', { type: 'button', class: 'btn sm', onclick: function () { try { navigator.clipboard.writeText(String(S.settings.account).replace(/[^0-9]/g, '')).then(function () { toast('계좌번호를 복사했습니다.'); }, function () { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); }); } catch (e) { toast('복사하지 못했습니다. 번호를 길게 눌러 복사해 주세요.'); } } }, '계좌번호 복사'), payButtons(feeOf(plan.count))) : null, makeupLabel() ? h('p', { class: 'small' }, '지정 보강일 · ' + makeupLabel()) : null,
     h('p', { class: 'small' }, tu && tu.paid ? ('납부 확인 ' + dayLabel(tu.at)) : '아직 납부 확인 전입니다.'));
   var cal = h('div', { class: 'card' }, h('h2', null, '수업 달력'), calendar(st, ym, null));
