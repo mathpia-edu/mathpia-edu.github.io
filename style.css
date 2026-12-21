@@ -522,3 +522,6 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 
 .btn.njeadd{background:#fff;border:1.5px dashed #e0b25a;color:#7a4b00;font-weight:800}
 .njeaddrow{text-align:right;margin:2px 0 6px}
+
+.njegrid.u5{grid-template-columns:.8fr 1.5fr 1fr 1fr .9fr}
+.njegrid.u5 .lab{font-size:12px;white-space:nowrap}
