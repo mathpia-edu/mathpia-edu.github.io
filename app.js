@@ -1167,7 +1167,8 @@ function parentNotices() {
     S.notices.length > 3 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.noticeAll = !UI.noticeAll; render(true); } }, UI.noticeAll ? '접기' : '지난 공지 ' + (S.notices.length - 3) + '건 더 보기') : null);
 }
 /* ---------- 마음전하기 (예전 이름: 1:1 문의 · 설정에서 켰을 때만 학부모 화면에 보입니다) ---------- */
-function inqOn() { return S.settings.showInquiry !== false; }
+/* 마음전하기는 기본으로 켜져 있습니다. (예전 'showInquiry' 값은 쓰지 않고, 원장님이 직접 끈 경우에만 inquiryOff 로 숨깁니다) */
+function inqOn() { return S.settings.inquiryOff !== true; }
 function inqAsc(l) { return l.slice().sort(function (a, b) { return String(a.created_at) < String(b.created_at) ? -1 : 1; }); }
 /* 대화 말풍선: mine 이 'parent' 이면 학부모 글이 오른쪽, 'admin' 이면 원장님 글이 오른쪽 */
 function chatBubbles(list, mine) { var out = [];
@@ -1175,10 +1176,21 @@ function chatBubbles(list, mine) { var out = [];
     if (q.body) out.push(h('div', { class: 'bub ' + (mine === 'parent' ? 'me' : 'you') }, h('p', { class: 'pre' }, q.body), h('span', { class: 'small' }, (mine === 'parent' ? '' : '학부모 · ') + dayLabel(dateOf(q.created_at)))));
     if (q.reply) out.push(h('div', { class: 'bub ' + (mine === 'admin' ? 'me' : 'you') }, h('p', { class: 'pre' }, q.reply), h('span', { class: 'small' }, (mine === 'admin' ? '' : '원장님 · ') + dayLabel(dateOf(q.replied_at || q.created_at))))); });
   return out; }
+function inqJump() { /* 학부모 화면 위쪽의 '마음전하기' 버튼: 누르면 아래 대화 칸으로 내려갑니다 */
+  if (!inqOn()) return null;
+  var last = inqAsc(S.inquiries.slice(0, 40)).slice(-1)[0], fresh = !isStaff() && last && last.reply;
+  return h('button', { type: 'button', class: 'btn inqjump', onclick: function () { var el = document.getElementById('inq-card'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); var ta = el.querySelector('textarea'); if (ta) setTimeout(function () { ta.focus({ preventScroll: true }); }, 400); } } },
+    h('span', null, '💬 마음전하기'), h('span', { class: 'small' }, fresh ? '원장님 답장이 있습니다 ›' : '원장님께 메시지 보내기 ›'));
+}
 function parentInquiry(st) {
-  if (!inqOn() || isStaff()) return null;
+  if (!inqOn()) return null;
+  if (isStaff()) { /* 원장님 · 선생님 미리보기: 이 학생 학부모와 주고받은 내용만 보여 줍니다 */
+    var pv = chatBubbles(S.inquiries.filter(function (q) { return st && q.student_id === st.id; }).slice(0, 40), 'parent');
+    return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음전하기'), h('p', { class: 'small' }, '학부모 화면에는 이 자리에 메시지를 적어 보내는 칸이 나옵니다. (미리보기)'),
+      pv.length ? h('div', { class: 'chat' }, pv) : h('p', { class: 'small' }, '아직 주고받은 메시지가 없습니다.'),
+      isAdmin() ? h('button', { type: 'button', class: 'btn', onclick: function () { go('inbox', { inboxTab: 'inq' }); } }, '신청함에서 답하기 · 먼저 보내기') : null); }
   var body = h('textarea', { rows: '2', maxlength: '500', placeholder: '원장님께 전할 말을 적어 주세요.' }), bubs = chatBubbles(S.inquiries.slice(0, 40), 'parent');
-  return h('div', { class: 'card' }, h('h2', null, '마음전하기'), h('p', { class: 'small' }, '원장님과 간단한 메시지를 주고받는 곳입니다.'),
+  return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음전하기'), h('p', { class: 'small' }, '원장님과 간단한 메시지를 주고받는 곳입니다.'),
     bubs.length ? h('div', { class: 'chat' }, bubs) : h('p', { class: 'small' }, '아직 주고받은 메시지가 없습니다.'),
     h('form', { class: 'chatform', onsubmit: function (e) { e.preventDefault(); var t = body.value.trim(); if (!t || UI.busy) return; UI.busy = true;
         API.inquirySubmit({ student_id: st ? st.id : null, body: t }).then(function () { return API.inquiries(); }).then(function (l) { S.inquiries = l; UI.busy = false; toast('메시지를 보냈습니다.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
@@ -1780,7 +1792,7 @@ function viewParent() {
   var cwait = (isStaff() && needConsent(st)) ? h('div', { class: 'card bkbar' }, h('div', { class: 'between' },
     h('div', null, h('b', null, '등록 동의 대기 중'), h('div', { class: 'small' }, st.name + ' 학생은 아직 학부모 동의를 받지 않았습니다. 학부모가 열면 아래 내용 대신 동의 화면이 먼저 보입니다. 원장님 · 선생님 화면에서는 그대로 보실 수 있습니다.')),
     h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'agree', calSel: '' }); } }, '동의 화면 보기'))) : null;
-  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, cwait, payNote(st, false), head, tiles, learn, hwCard, test, spCard, report, cal, sess, paperNote, fee, pnote, parentInquiry(st)];
+  return [admin ? null : pushCard(), admin ? null : attendToggle(), admin ? null : parentNotices(), kidsBar, cwait, payNote(st, false), head, inqJump(), tiles, learn, hwCard, test, spCard, report, cal, sess, paperNote, fee, pnote, parentInquiry(st)];
 }
 
 /* ---------- 원장님: 기본 설정 ---------- */
@@ -1791,9 +1803,9 @@ function viewSetup() {
     acc = h('input', { type: 'text', value: s.account || '', placeholder: '예: 000-00000-00000' }), accName = h('input', { type: 'text', value: s.accountName || '', placeholder: '예: ○○은행 매쓰피아수학학원' }), kpay = h('input', { type: 'text', value: s.kakaoPay || '', placeholder: 'https://qr.kakaopay.com/...' }),
     mdow = h('select', null, [h('option', { value: '' }, '정하지 않음')].concat([1, 2, 3, 4, 5, 6, 0].map(function (d) { var o = h('option', { value: d }, '매주 ' + DOW[d] + '요일'); if (s.makeupDow !== '' && s.makeupDow != null && +s.makeupDow === d) o.selected = true; return o; }))),
     mtime = h('input', { type: 'time', value: s.makeupTime || '' }),
-    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: s.showInquiry !== false }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
+    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: s.inquiryOff !== true }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
   function saveSettings(patch, msg) { var d = Object.assign({}, S.settings, patch); S.settings = d; API.saveSettings(d).then(function () { toast(msg); }, fail); render(true); }
-  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
+  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, inquiryOff: !shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
     h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace)),
     h('p', { class: 'small' }, '수업료 금액은 "설정 > 수업료 표"에서 과정별로 입력하고, 학생의 스케줄에서 골라 지정합니다.'),
     h('div', { class: 'row' }, field('지정 보강 요일', mdow), field('보강 시작 시각', mtime), field('입금 은행 · 예금주', accName), field('입금 계좌번호', acc)),
@@ -1806,7 +1818,7 @@ function viewSetup() {
     h('div', { class: 'lab' }, '학부모 화면에 보여 줄 수업 단계'),
     h('div', { class: 'seg' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '수업 2시간 (항상 표시)'), h('label', { class: 'chk' }, shSolve, '문제풀이 60분'), h('label', { class: 'chk' }, shTest, '테스트 40분+')),
     h('p', { class: 'small' }, '체크한 단계만 학부모 화면에 참여 여부와 시간이 표시됩니다.'),
-    h('div', { class: 'lab' }, '마음전하기'), h('label', { class: 'chk' }, shInq, '학부모 화면에 마음전하기 보이기 (지금은 꺼 둔 상태가 기본입니다)'),
+    h('div', { class: 'lab' }, '마음전하기'), h('label', { class: 'chk' }, shInq, '학부모 화면에 마음전하기 보이기 (기본으로 켜져 있습니다)'),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '기본 설정 저장')));
 
   /* 반 설정 */
