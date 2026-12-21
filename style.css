@@ -475,3 +475,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .chatform textarea{flex:1;min-height:44px}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:600;max-width:90vw;z-index:10}
 .toast:empty{display:none}
+
+/* 가입 신청: 동의 → 신청 → 승인 */
+.chip.ok{background:#e6f6ec;color:#16794a;border-color:#bfe6cf}
+.sustep{display:flex;flex-direction:row;gap:6px;flex-wrap:wrap;margin:8px 0 4px;padding:0;list-style:none}
+.sustep .wstep{flex:1 1 auto;margin:0;padding:8px 10px;font-size:14px}
+.suh{margin:20px 0 8px;padding-top:14px;border-top:1px solid #e6e8ef;font-size:17px}

@@ -77,7 +77,7 @@ function loadAll() {
     var nowYm = today().slice(0, 7), lo = nowYm; S.plans.forEach(function (v, k) { var m = k.slice(k.lastIndexOf('_') + 1); if (/^\d{4}-\d\d$/.test(m) && m < lo) lo = m; });
     if (lo < ymAdd(nowYm, -24)) lo = ymAdd(nowYm, -24);
     for (var mm = lo; mm <= ymAdd(nowYm, 1); mm = ymAdd(mm, 1)) if (ms.indexOf(mm) < 0) ms.push(mm);
-    return Promise.all(ms.map(function (m) { return loadMonth(m, true); }));
+    return applyPreConsent().then(function () { return Promise.all(ms.map(function (m) { return loadMonth(m, true); })); });
   }).then(function () { UI.lastLoad = Date.now(); });
 }
 function refresh() { return loadAll().then(function () { render(); }, fail); }
@@ -556,22 +556,50 @@ function viewStaffSignup() {
     h('button', { type: 'submit', class: 'btn pri big' }, '가입 신청')),
     h('button', { type: 'button', class: 'btn', onclick: function () { UI.screen = 'login'; UI.formErr = ''; render(true); } }, '이미 가입했다면 로그인'))];
 }
+function docHash(docs) { var t = docs.map(function (d) { return d.title + '\n' + d.body; }).join('\n\n'), x = 5381; for (var i = 0; i < t.length; i++) x = ((x * 33) ^ t.charCodeAt(i)) >>> 0; return x.toString(36) + '.' + t.length; }
+/* 가입 신청 때 미리 받은 등록 동의를, 승인되어 자녀와 연결된 뒤 학생별 동의 기록으로 옮깁니다. (동의서 문구가 그 사이 바뀌었으면 옮기지 않고 다시 받습니다) */
+function applyPreConsent() {
+  if (!ME || ME.role !== 'parent' || !API.myConsent) return Promise.resolve();
+  var need = Array.from(S.students.values()).filter(function (st) { return !consentOf(st.id); });
+  if (!need.length) return Promise.resolve();
+  return API.myConsent().then(function (pc) {
+    if (!pc || !pc.who) return; var docs = enrollDocs(); if (pc.hash !== docHash(docs)) return;
+    var when = pc.at ? dayLabel(kstDate(pc.at)) : '';
+    return Promise.all(need.map(function (st) {
+      var rec = { who: pc.who, items: docs.map(function (d) { return d.title; }), snapshot: docs.map(function (d) { return { title: d.title, facts: ['가입 신청 때 동의' + (when ? ' · ' + when : '')], body: d.body }; }) };
+      return API.saveConsent(st.id, rec).then(function () { S.consents = (S.consents || []).concat([{ sid: st.id, who: rec.who, items: rec.items, snapshot: rec.snapshot, at: pc.at || new Date().toISOString() }]); }, function () {}); }));
+  }).catch(function () {});
+}
 function viewSignup() {
-  var name = h('input', { type: 'text', placeholder: '예: 홍길동' }), school = h('input', { type: 'text', placeholder: '예: ○○중학교' }),
-    phone = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'username', placeholder: '01012345678' }),
-    pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: '6자 이상' }), agree = h('input', { type: 'checkbox' });
-  return [h('div', { class: 'narrow' }, backBtn(), h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); if (UI.busy) return;
-      var ph = API.digits(phone.value), er = '', nm = name.value.trim(), sc = school.value.trim();
-      if (!nm) er = '학생 이름을 입력해 주세요.'; else if (!sc) er = '학교를 입력해 주세요.'; else if (ph.length < 10) er = '휴대폰 번호를 확인해 주세요.'; else if (pw.value.length < 6) er = '비밀번호는 6자 이상이어야 합니다.'; else if (!agree.checked) er = '개인정보 수집·이용에 동의해 주세요.';
-      if (er) { UI.formErr = er; render(true); return; }
-      UI.busy = true;
-      /* 회원 이름은 "학생명 학부모" 로, 자녀 메모는 "학생명 · 학교" 로 저장합니다. */
-      API.signUp({ name: nm + ' 학부모', phone: ph, password: pw.value, child_note: nm + ' · ' + sc }).then(afterAuth, function (x) { UI.busy = false; UI.formErr = x.message; render(true); }); } },
+  if (!UI.pubDocs && API.enrollDocsPublic) { UI.pubDocs = true; API.enrollDocsPublic().then(function (d) { if (d && typeof d === 'object' && Object.keys(d).length) { S.settings.enrollDocs = d; render(true); } }, function () {}); }
+  var keep = UI.su || {}, docs = enrollDocs(), boxes = {};
+  var who = h('input', { type: 'text', placeholder: '예: 홍길동', value: keep.who || '' }),
+    name = h('input', { type: 'text', placeholder: '예: 홍길동', value: keep.name || '' }), school = h('input', { type: 'text', placeholder: '예: ○○중학교', value: keep.school || '' }),
+    phone = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'username', placeholder: '01012345678', value: keep.phone || '' }),
+    pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: '6자 이상' });
+  function submit(e) { e.preventDefault(); if (UI.busy) return;
+    var ph = API.digits(phone.value), er = '', nm = name.value.trim(), sc = school.value.trim(), wn = who.value.trim();
+    var miss = docs.filter(function (d) { return !boxes[d.id].checked; });
+    if (miss.length) er = '"' + miss[0].title + '" 내용을 확인하고 동의해 주세요.'; else if (!wn) er = '동의하는 분의 성함을 적어 주세요.';
+    else if (!nm) er = '학생 이름을 입력해 주세요.'; else if (!sc) er = '학교를 입력해 주세요.'; else if (ph.length < 10) er = '휴대폰 번호를 확인해 주세요.'; else if (pw.value.length < 6) er = '비밀번호는 6자 이상이어야 합니다.';
+    if (er) { toast(er); return; }
+    UI.busy = true; UI.su = { who: wn, name: nm, school: sc, phone: ph, agreed: true };
+    /* 회원 이름은 "학생명 학부모" 로, 자녀 메모는 "학생명 · 학교" 로 저장합니다. 등록 동의(동의한 분 · 일시 · 문구 확인값)도 함께 남깁니다. */
+    API.signUp({ name: nm + ' 학부모', phone: ph, password: pw.value, child_note: nm + ' · ' + sc, consent: { who: wn, items: docs.map(function (d) { return d.title; }), hash: docHash(docs), at: new Date().toISOString() } })
+      .then(function (m) { UI.su = null; return afterAuth(m); }, function (x) { UI.busy = false; UI.formErr = x.message; render(true); }); }
+  return [h('div', { class: 'narrow' }, backBtn(), h('form', { class: 'card consent', onsubmit: submit },
     h('h2', null, '학부모 가입 신청'), UI.formErr ? h('div', { class: 'note', role: 'alert' }, UI.formErr) : null,
+    h('ol', { class: 'wsteps sustep' }, h('li', { class: 'wstep now' }, h('span', { class: 'wnum' }, '1'), h('span', null, '등록 동의')), h('li', { class: 'wstep now' }, h('span', { class: 'wnum' }, '2'), h('span', null, '가입 신청')), h('li', { class: 'wstep todo' }, h('span', { class: 'wnum' }, '3'), h('span', null, '원장님 승인 후 열람'))),
+    h('h3', { class: 'suh' }, '1. 등록 동의'),
+    h('div', { class: 'note' }, '아래 두 가지(수업료 반환 기준표, 개인정보 활용 동의서)를 읽고 모두 동의해 주셔야 가입 신청을 할 수 있습니다.'),
+    docs.map(function (d) { var box = h('input', { type: 'checkbox', checked: keep.agreed ? 'checked' : null }); boxes[d.id] = box;
+      return h('div', { class: 'doc' }, h('h3', null, d.title), h('div', { class: 'docbody' }, d.body), h('label', { class: 'chk agree' }, box, '[필수] "' + d.title + '" 내용을 확인했고 동의합니다.')); }),
+    field('동의하는 분 성함 (보호자)', who),
+    h('h3', { class: 'suh' }, '2. 가입 정보'),
     field('학생 이름', name), field('학교', school), field('휴대폰 번호 (부모님 · 로그인할 때 씁니다)', phone), field('비밀번호', pw),
-    h('details', null, h('summary', null, '개인정보 수집·이용 안내 보기'), h('p', { class: 'terms' }, C.TERMS_SIGNUP)),
-    h('label', { class: 'chk' }, agree, '[필수] 개인정보 수집·이용에 동의합니다.'),
-    h('button', { type: 'submit', class: 'btn pri big' }, '가입 신청')))];
+    h('details', null, h('summary', null, '앱 계정에 쓰이는 개인정보 안내 보기'), h('p', { class: 'terms' }, C.TERMS_SIGNUP)),
+    h('button', { type: 'submit', class: 'btn pri big' }, '모두 동의하고 가입 신청'),
+    h('p', { class: 'small' }, '신청하면 원장님이 확인하고 승인합니다. 승인되는 대로 화면을 보실 수 있습니다.')))];
 }
 function viewConsultForm(qr) {
   /* qr = true: QR 전용 화면 (돌아가기 버튼 없음, 학원 소개와 '소개해 주신 분' 칸 있음) */
@@ -605,8 +633,8 @@ function viewPending() {
     h('div', { class: 'waithero' }, h('div', { class: 'waitring' }, h('span', null, '⏳')), h('h2', null, teacher ? '승인을 기다리고 있습니다' : '등록 대기 중입니다'),
       h('p', null, teacher ? '원장님이 확인한 뒤 승인하면 담당 반의 수업 기록을 쓸 수 있습니다.' : '승인되는 대로 화면을 보실 수 있습니다.')),
     h('div', { class: 'waitbody' },
-      h('p', null, (who ? who + '님, ' : '') + (teacher ? '가입 신청이 잘 접수되었습니다.' : '가입 신청이 잘 접수되었습니다. 원장님이 확인하고 자녀와 연결해 드리면 바로 이용하실 수 있습니다.')),
-      teacher ? null : h('ol', { class: 'wsteps' }, step(1, '가입 신청', 'done'), step(2, '원장님 확인 · 승인', 'now'), step(3, '등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서)', 'todo'), step(4, '출결 · 수업료 결제일 · 학습 데이터 열람', 'todo')),
+      h('p', null, (who ? who + '님, ' : '') + (teacher ? '가입 신청이 잘 접수되었습니다.' : (/enroll/.test((ME && ME.terms_version) || '') ? '등록 동의와 가입 신청이 잘 접수되었습니다.' : '가입 신청이 잘 접수되었습니다.') + ' 원장님이 확인하고 자녀와 연결해 드리면 바로 이용하실 수 있습니다.')),
+      teacher ? null : (/enroll/.test((ME && ME.terms_version) || '') ? h('ol', { class: 'wsteps' }, step(1, '등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서)', 'done'), step(2, '가입 신청', 'done'), step(3, '원장님 확인 · 승인', 'now'), step(4, '출결 · 수업료 결제일 · 학습 데이터 열람', 'todo')) : h('ol', { class: 'wsteps' }, step(1, '가입 신청', 'done'), step(2, '원장님 확인 · 승인', 'now'), step(3, '등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서)', 'todo'), step(4, '출결 · 수업료 결제일 · 학습 데이터 열람', 'todo'))),
       h('button', { type: 'button', class: 'btn pri big', onclick: function () { API.me().then(function (m) { ME = m; if (m.status !== 'approved') toast('아직 승인 전입니다. 조금만 기다려 주세요.'); return loadAll(); }).then(function () { render(true); }, fail); } }, '승인 여부 다시 확인'),
       h('p', { class: 'small' }, '보통 당일 안에 승인됩니다. 급하시면 학원(' + C.PHONE + ')으로 연락해 주세요.'))))];
 }
@@ -861,7 +889,7 @@ function consentAdmin(st) { /* 원장님: 등록 동의 요청 · 상태 · 기�
   function setReq(v) { var d = Object.assign({}, st, { consentReq: v }); API.saveStudent(st.id, d).then(function () { S.students.set(st.id, d); toast(v ? '등록 동의 받기를 켰습니다. 학부모가 앱에서 동의해야 화면이 열립니다.' : '등록 동의 받기를 껐습니다.'); render(true); }, fail); }
   var linked = (S.guardians || []).filter(function (g) { return g.student_id === st.id; }).length;
   return [h('div', { class: 'card' }, h('h2', null, '등록 동의'),
-      h('p', null, c ? '동의 완료 · ' + dayLabel(kstDate(c.at)) + ' · ' + (c.who || '') : st.consentReq ? '동의 대기 중입니다. 학부모가 앱에 들어오면 동의 화면이 먼저 나옵니다.' : '등록 동의를 받지 않는 학생입니다.'),
+      h('p', null, c ? '동의 완료 · ' + dayLabel(kstDate(c.at)) + ' · ' + (c.who || '') : st.consentReq ? '동의 대기 중입니다. 학부모가 가입 신청 때 한 동의는, 승인 후 처음 앱에 들어올 때 이곳에 기록됩니다.' : '등록 동의를 받지 않는 학생입니다.'),
       !c && st.consentReq && !linked ? h('div', { class: 'note' }, '아직 연결된 학부모 계정이 없습니다. 학부모가 앱에서 가입 신청을 하면 "신청함"에서 승인하고 이 학생과 연결해 주세요.') : null,
       h('div', { class: 'row' },
         c ? null : h('button', { type: 'button', class: 'btn' + (st.consentReq ? '' : ' pri'), onclick: function () { setReq(!st.consentReq); } }, st.consentReq ? '동의 받기 끄기' : '등록 동의 받기 켜기'),
@@ -1524,6 +1552,7 @@ function viewMembers() {
     return h('div', { class: 'card' },
       h('div', { class: 'sl' }, h('h2', null, m.name || '(이름 없음)'), h('span', { class: 'chip' + (m.status === 'pending' ? ' warn' : m.status === 'rejected' ? ' off' : '') }, m.status === 'pending' ? '승인 대기' : m.status === 'approved' ? '승인됨' : '거절됨'), mine ? h('span', { class: 'small' }, '내 계정') : null),
       h('p', { class: 'small' }, fmtPhone(m.phone) + ' · 신청 ' + String(m.created_at || '').slice(0, 10) + (m.child_note ? ' · 자녀: ' + m.child_note : '')),
+      /enroll/.test(m.terms_version || '') ? h('p', null, h('span', { class: 'chip ok' }, '등록 동의 완료'), h('span', { class: 'small' }, ' 수업료 반환 기준표 · 개인정보 활용 동의서' + (m.agreed_at ? ' · ' + dayLabel(kstDate(m.agreed_at)) : ''))) : (m.role === 'parent' && !/^선생님/.test(m.child_note || '') ? h('p', { class: 'small' }, '등록 동의 전 (예전 방식으로 가입) · 승인하면 앱에서 동의 화면이 먼저 나옵니다.') : null),
       mine ? null : [h('div', { class: 'row' }, field('역할', role)),
         h('div', { class: 'lab' }, '연결할 자녀 (학부모일 때)'), studs.length ? h('div', { class: 'seg' }, boxes.map(function (b) { return b.el; })) : h('p', { class: 'small' }, '먼저 "학생"에서 학생을 등록해 주세요.'),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: approve }, m.status === 'approved' ? '변경 내용 저장' : '승인'),
