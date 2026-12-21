@@ -78,7 +78,7 @@ function loadAll() {
     if (lo < ymAdd(nowYm, -24)) lo = ymAdd(nowYm, -24);
     for (var mm = lo; mm <= ymAdd(nowYm, 1); mm = ymAdd(mm, 1)) if (ms.indexOf(mm) < 0) ms.push(mm);
     return applyPreConsent().then(function () { return Promise.all(ms.map(function (m) { return loadMonth(m, true); })); });
-  }).then(function () { UI.lastLoad = Date.now(); });
+  }).then(function () { UI.lastLoad = Date.now(); draftRestore(); });
 }
 function refresh() { return loadAll().then(function () { render(); }, fail); }
 function boot() {
@@ -118,12 +118,33 @@ function markOf(s) { return (s && s.note && s.note.mark) || ''; }
 /* 표시 나누기: '휴강보강' · '병결보강' · '기타보강' 은 (휴강/병결/기타) + 보강 예정을 함께 켠 것입니다. */
 function markParts(m) { m = m || ''; if (m === '보강예정') return { base: '', mk: true }; if (/^(휴강|병결|기타)보강$/.test(m)) return { base: m.slice(0, 2), mk: true }; return { base: m, mk: false }; }
 function statLabel(s) { if (!s || !s.status) return ''; var m = markOf(s); if (s.status === '사전결석' && m) { var mp = markParts(m); return mp.base && mp.mk ? mp.base + ' · 보강 예정' : mp.mk ? '보강 예정' : m; } return s.status === '당일결석' ? '결석' : s.status; }
+/* 수업 기록은 고칠 때마다 서버에 저장하고, 동시에 이 기기에도 임시로 남겨 둡니다.
+   서버 저장이 끝나면 임시본을 지우고, 저장이 안 된 채 앱이 닫혔으면 다음에 열 때 되살립니다. */
+function draftKey(date, sid) { return 'mp-draft-' + sessKey(date, sid); }
+function draftPut(n) { try { localStorage.setItem(draftKey(n.date, n.sid), JSON.stringify({ t: Date.now(), s: n })); } catch (e) {} }
+function draftDrop(n, t) { try { var k = draftKey(n.date, n.sid), v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && (!t || v.t <= t)) localStorage.removeItem(k); } catch (e) {} }
+function draftRestore() { if (!isStaff()) return; var n = 0;
+  try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (!k || k.indexOf('mp-draft-') !== 0) continue;
+      var v = JSON.parse(localStorage.getItem(k) || 'null'); if (!v || !v.s || !v.s.sid || Date.now() - v.t > 14 * 864e5 || !S.students.get(v.s.sid)) { localStorage.removeItem(k); i = Math.min(i, localStorage.length); continue; }
+      var cur = getSess(v.s.date, v.s.sid); if (cur && cur.confirmed) { localStorage.removeItem(k); continue; }
+      (function (rec, t) { (cyClear(), S.sessions).set(sessKey(rec.date, rec.sid), rec); n++; chain('s' + sessKey(rec.date, rec.sid), function () { return API.saveSession(rec); }).then(function (ok) { if (ok) draftDrop(rec, t); }); })(v.s, v.t); } } catch (e) {}
+  if (n) toast('저장되지 않았던 수업 기록 ' + n + '건을 되살려 다시 저장했습니다.'); }
 function patchSess(date, sid, patch) {
   var cur = getSess(date, sid) || { sid: sid, date: date }, n = {}, k;
   for (k in cur) n[k] = cur[k]; for (k in patch) n[k] = patch[k];
-  (cyClear(), S.sessions).set(sessKey(date, sid), n);
-  return chain('s' + sessKey(date, sid), function () { return API.saveSession(n); });
+  (cyClear(), S.sessions).set(sessKey(date, sid), n); var t = Date.now(); draftPut(n);
+  return chain('s' + sessKey(date, sid), function () { return API.saveSession(n); }).then(function (ok) { if (ok) draftDrop(n, t + 5); return ok; });
 }
+/* 임시 저장: 적고 있던 칸까지 반영하고, 그날의 확정 전 기록을 모두 서버에 다시 저장합니다. */
+function tempSave(date) { var a = document.activeElement; if (a && a.blur && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
+  setTimeout(function () { var jobs = [];
+    S.sessions.forEach(function (v) { if (v.date !== date || v.confirmed) return; var sid = v.sid; jobs.push(chain('s' + sessKey(date, sid), function () { var c = getSess(date, sid); return c ? API.saveSession(c) : null; }).then(function (ok) { var c = getSess(date, sid); if (ok && c) draftDrop(c); return ok; })); });
+    if (!jobs.length) { toast('아직 저장할 기록이 없습니다. 출석이나 수업 내용을 먼저 적어 주세요.'); return; }
+    Promise.all(jobs).then(function (r) { var bad = r.filter(function (x) { return !x; }).length; UI.tmpAt = bad ? '' : date + ' ' + nowHM();
+      toast(bad ? '저장하지 못한 기록이 ' + bad + '건 있습니다. 인터넷 연결을 확인하고 다시 눌러 주세요. (적은 내용은 이 기기에 남아 있습니다)' : '임시 저장했습니다 · ' + nowHM() + ' · ' + r.length + '명'); render(true); }); }, 60); }
+function tempBtn(date, big) { var at = UI.tmpAt && UI.tmpAt.indexOf(date) === 0 ? UI.tmpAt.slice(11) : '';
+  return h('div', { class: 'tmpsave' }, h('button', { type: 'button', class: 'btn' + (big ? ' big' : ''), onclick: function () { tempSave(date); } }, '임시 저장 (확정 전)'),
+    h('span', { class: 'small' }, at ? '마지막 임시 저장 ' + at : '확정하기 전까지 몇 번이든 눌러도 됩니다. 학부모에게는 "확인 대기"로 보입니다.')); }
 function ymAdd(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + '-' + pad2(m + 1); }
 function dim(ym) { return new Date(+ym.slice(0, 4), +ym.slice(5), 0).getDate(); }
 function dowOf(ds) { var p = ds.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getDay(); }
@@ -346,26 +367,45 @@ function isNje(book) { return /N\s*제/i.test(book || ''); }
 function njeTotal(book) { var m = /(\d+)\s*제/.exec(book || ''); return m ? +m[1] : 0; }
 function njeByUnit(book) { return /단원별/.test(book || ''); }
 function njeKey(course, book) { return (course || '') + '›' + book; }
-function njeLast(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var best = null;
-  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.nje || !v.note.nje[key]) return; if (!best || v.date > best.date) best = Object.assign({ date: v.date }, v.note.nje[key]); });
-  CY[ck] = best; return best; }
+/* 누적 정답율 = (날마다 적은 맞은 문제 수의 합) ÷ (그날들에 푼 문제 수의 합). 그날 푼 문제 수 = 오늘 번호 − 지난번 번호 (단원이 바뀌면 1번부터). */
+function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var rows = [];
+  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.nje || !v.note.nje[key]) return; rows.push(Object.assign({ date: v.date }, v.note.nje[key])); });
+  rows.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
+  var prevTo = 0, prevUnit = null, sumOk = 0, sumN = 0, by = {}, last = null;
+  rows.forEach(function (r) { var to = +r.to || 0, fresh = (prevUnit !== null && (r.unit || '') !== prevUnit) || to < prevTo, n = Math.max(0, fresh ? to : to - prevTo);
+    var has = r.ok !== undefined && r.ok !== null && r.ok !== '';
+    if (has && n) { sumOk += Math.min(+r.ok || 0, n); sumN += n; }
+    var rate = sumN ? Math.round(sumOk * 100 / sumN) : (r.rate != null && r.rate !== '' ? +r.rate : null);
+    last = by[r.date] = { date: r.date, to: to, unit: r.unit || '', n: n, ok: has ? +r.ok : null, rate: rate, base: fresh ? 0 : prevTo };
+    if (to) { prevTo = to; prevUnit = r.unit || ''; } });
+  return (CY[ck] = { last: last, by: by }); }
+function njeLast(sid, key) { return njeStats(sid, key).last; }
 function njeText(book, r) { if (!r) return ''; var tot = njeTotal(book);
   return [r.unit ? r.unit : '', r.to ? r.to + '번까지' + (tot ? ' / ' + tot + '문제' : '') : '', r.rate != null && r.rate !== '' ? '누적 정답율 ' + r.rate + '%' : ''].filter(Boolean).join(' · '); }
 function njeBox(sids, date, course, book) {
-  var key = njeKey(course, book), tot = njeTotal(book), todayRec = (((getSess(date, sids[0]) || {}).note || {}).nje || {})[key] || {}, last = njeLast(sids[0], key);
-  var unit = njeByUnit(book) ? h('input', { type: 'text', value: todayRec.unit || (last && last.unit) || '', placeholder: '예: 2단원 일차부등식' }) : null;
-  var to = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: tot || '9999', value: todayRec.to || '', placeholder: last && last.to ? '지난번 ' + last.to + '번' : '예: 35' });
-  var rate = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '100', value: todayRec.rate == null ? '' : todayRec.rate, placeholder: last && last.rate != null && last.rate !== '' ? '지난번 ' + last.rate + '%' : '예: 80' });
-  function save() { var t = to.value === '' ? '' : Math.max(0, Math.min(tot || 9999, +to.value || 0)), r = rate.value === '' ? '' : Math.max(0, Math.min(100, +rate.value || 0));
+  var key = njeKey(course, book), tot = njeTotal(book), todayRec = (((getSess(date, sids[0]) || {}).note || {}).nje || {})[key] || {};
+  function prevOf() { var st = njeStats(sids[0], key), p = null; Object.keys(st.by).sort().forEach(function (d) { if (d < date) p = st.by[d]; }); return p; }
+  var prev = prevOf();
+  var unit = njeByUnit(book) ? h('input', { type: 'text', value: todayRec.unit || (prev && prev.unit) || '', placeholder: '예: 2단원 일차부등식' }) : null;
+  var to = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: tot || '9999', value: todayRec.to || '', placeholder: prev && prev.to ? '지난번 ' + prev.to + '번' : '예: 35' });
+  var ok = h('input', { type: 'number', inputmode: 'numeric', min: '0', value: todayRec.ok == null ? '' : todayRec.ok, placeholder: '예: 10' });
+  var info = h('p', { class: 'njeinfo' });
+  function show() { var r = njeStats(sids[0], key).by[date];
+    info.textContent = !r || !r.to ? '번호와 맞은 문제 수를 적으면 누적 정답율이 자동으로 계산됩니다.'
+      : '오늘 ' + (r.base + 1) + '~' + r.to + '번 (' + r.n + '문제)' + (r.ok == null ? ' · 맞은 문제 수를 적어 주세요' : ' 중 ' + Math.min(r.ok, r.n) + '개 맞음 · 오늘 정답율 ' + (r.n ? Math.round(Math.min(r.ok, r.n) * 100 / r.n) : 0) + '%') + (r.rate != null ? ' · 누적 정답율 ' + r.rate + '%' : ''); }
+  function save() { var t = to.value === '' ? '' : Math.max(0, Math.min(tot || 9999, +to.value || 0)), k = ok.value === '' ? '' : Math.max(0, +ok.value || 0);
     sids.forEach(function (sid) { var n = Object.assign({}, (getSess(date, sid) || {}).note || {}), m = Object.assign({}, n.nje || {});
-      if (t === '' && r === '') delete m[key]; else { m[key] = { to: t, rate: r }; if (unit && unit.value.trim()) m[key].unit = unit.value.trim().slice(0, 40); }
+      if (t === '' && k === '') delete m[key]; else { m[key] = { to: t, ok: k }; if (unit && unit.value.trim()) m[key].unit = unit.value.trim().slice(0, 40); }
       if (Object.keys(m).length) n.nje = m; else delete n.nje; patchSess(date, sid, { note: n }); });
-    cyClear(); toast(t === '' && r === '' ? book + ' 기록을 지웠습니다.' : book + ' · ' + njeText(book, { to: t, rate: r, unit: unit ? unit.value.trim() : '' }) + ' 저장'); }
-  [unit, to, rate].forEach(function (x) { if (x) x.onchange = save; });
+    cyClear(); var r = njeStats(sids[0], key).by[date];
+    if (r && r.ok != null && r.ok > r.n) toast('맞은 문제 수(' + r.ok + ')가 오늘 푼 문제 수(' + r.n + ')보다 많습니다. 번호를 확인해 주세요.');
+    else toast(t === '' && k === '' ? book + ' 기록을 지웠습니다.' : book + ' 저장' + (r && r.rate != null ? ' · 누적 정답율 ' + r.rate + '%' : ''));
+    show(); }
+  [unit, to, ok].forEach(function (x) { if (x) x.onchange = save; }); show();
   return h('div', { class: 'njebox' }, h('div', { class: 'between' }, h('b', null, book), h('span', { class: 'chip mute' }, '과제 · 문제풀이용')),
-    last && last.date !== date ? h('p', { class: 'small' }, '지난 기록 ' + dayLabel(last.date) + ' · ' + njeText(book, last)) : null,
-    h('div', { class: 'row' }, unit ? field('단원', unit) : null, field('몇 번까지 풀었나요' + (tot ? ' (전체 ' + tot + '문제)' : ''), to), field('누적 정답율 %', rate)),
-    sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 "자세히"에서 고쳐 주세요.') : null);
+    prev ? h('p', { class: 'small' }, '지난 기록 ' + dayLabel(prev.date) + ' · ' + njeText(book, prev)) : null,
+    h('div', { class: 'row' }, unit ? field('단원', unit) : null, field('몇 번까지 풀었나요' + (tot ? ' (전체 ' + tot + '문제)' : ''), to), field('오늘 맞은 문제 수', ok)), info,
+    sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 화면에서 고쳐 주세요.') : null);
 }
 function courseToc(sids, date, sid) {
   var cs = (planFor(sid, cycleYmOf(sid, date)).courses || []).filter(function (c) { return c && c.name; }); if (!cs.length) return null;
@@ -769,6 +809,7 @@ function viewToday() {
         h('div', { class: 'row' }, field('학습 태도', noteSel('attitude', ['매우 좋음', '좋음', '보통', '노력 필요'])), field('과제 수행 여부', noteSel('homework', ['완료', '일부 완료', '미제출', '과제 없음']))),
         field('과제', noteTxt('nextHw', '예: 교재 84–87쪽')),
         field('선생님 의견', txt('memo', '선생님 의견')),
+        s.confirmed ? null : tempBtn(date, true),
         h('div', { class: 'lab' }, '시험지 스캔 (학부모는 올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다)'),
         (function () { var list = papersOf(st.id, date), file = h('input', { type: 'file', accept: 'image/*,application/pdf', multiple: true, 'aria-label': st.name + ' 시험지 파일' });
           file.addEventListener('change', function () { var fs = Array.prototype.slice.call(file.files || []); if (!fs.length) return;
@@ -813,6 +854,7 @@ function viewToday() {
   var confirmBox = h('div', { class: 'card confirm' }, h('h2', null, '수업 확정'),
     h('p', { class: 'small' }, '출석, 수업·자습 구분, 점수, 알림장을 모두 확인한 뒤 확정해 주세요. 확정해야 출석이 회차에 들어가고, 그 전에는 학부모 화면에 "확인 대기"로 보입니다.'),
     h('p', null, recs.length ? '기록 ' + recs.length + '명 중 확정 ' + (recs.length - wait.length) + '명 · 확정 전 ' + wait.length + '명' : '아직 기록이 없습니다.'),
+    wait.length ? tempBtn(date, false) : null,
     h('div', null, h('button', cbtn, wait.length ? dayLabel(date) + ' 수업 확정 (' + wait.length + '명)' : recs.length ? '모두 확정되었습니다' : '확정할 기록이 없습니다')));
   /* 목록에는 학생을 한 줄씩만 보여 주고, 누르면 그 학생 창이 열립니다. */
   function row(st) {
