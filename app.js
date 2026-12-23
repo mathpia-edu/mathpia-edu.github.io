@@ -141,6 +141,37 @@ function stuBookRow(st, solo) {
       h('p', { class: 'small' }, '교재 칸을 누르면 등록된 교재 목록이 나옵니다. 목차가 있는 교재를 고르면 수업 기록에서 목차가 자동으로 뜹니다.'),
       h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '저장'), h('button', { type: 'button', class: 'btn', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '수업 요일 · 횟수까지 고치기'))));
 }
+/* 학생 한눈에 보기 (원장님 · 선생님용): 과정별 현재 진도, 지금까지 본 테스트, 최근 수업 기록을 한 화면에 모읍니다. */
+function stuOverview(st) {
+  var mine = []; S.sessions.forEach(function (v) { if (v.sid === st.id) mine.push(v); }); mine.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  var pl = planFor(st.id, cycleYmOf(st.id, today())), cs = (pl.courses || []).filter(function (c) { return c && c.name; });
+  var lastProg = mine.filter(function (v) { return v.note && v.note.progress; })[0];
+  var courses = h('div', { class: 'ovsec' }, h('h3', null, '과정별 현재 진도'),
+    lastProg ? h('p', { class: 'small' }, '최근 진도 (' + dayLabel(lastProg.date) + '): ', h('b', null, lastProg.note.progress)) : null,
+    cs.length ? cs.map(function (c, i) { var cp = coursePct(st.id, c), bs = (c.books || []).filter(Boolean);
+      return h('div', { class: 'ovcourse' }, h('div', { class: 'between' }, h('span', null, h('span', { class: 'chip' }, '과정 ' + (i + 1)), ' ', h('b', null, c.name)), cp.pct != null ? h('b', { class: 'ovpct' }, cp.pct + '%') : null),
+        cp.pct != null ? h('div', { class: 'bar' }, h('i', { style: 'width:' + cp.pct + '%' })) : null,
+        bs.length ? h('ul', { class: 'ovbooks' }, bs.map(function (b) { var bp = bookProg(st.id, b), r = bp ? null : njeLast(st.id, njeKey(c.name, b));
+          var next = bp && bp.done < bp.total ? (function () { var d = unitsDone(st.id)[b] || {}, u = tocOf(b).filter(function (x) { return !d[x.k]; })[0]; return u ? ' · 다음: ' + [u.l2, u.t].filter(Boolean).join(' › ') : ''; })() : '';
+          return h('li', null, h('b', null, b), h('span', { class: 'small' }, bp ? ' 완료 ' + bp.done + ' / ' + bp.total + '단원 (' + (bp.total ? Math.round(bp.done * 100 / bp.total) : 0) + '%)' + next : r ? ' ' + njeText(b, r) + ' (' + dayLabel(r.date) + ')' : ' 아직 기록이 없습니다')); })) : h('p', { class: 'small' }, '교재가 아직 없습니다.')); })
+      : h('p', { class: 'small' }, '과정이 아직 없습니다. 아래 "교재"에서 과정과 교재를 정해 주세요.'));
+  var tl = []; mine.forEach(function (v) { var n = v.note || {}, d = S.days.get(v.date) || {};
+    if (v.score != null && v.score !== '') tl.push({ date: v.date, name: n.testName || d.testName || '테스트', lv: n.testLv || '', score: +v.score, goal: n.testGoal, ok: v.confirmed });
+    (Array.isArray(n.moreTests) ? n.moreTests : []).forEach(function (m) { if (m && m.score != null && m.score !== '') tl.push({ date: v.date, name: m.name || '테스트', lv: m.lv || '', score: +m.score, goal: m.goal, ok: v.confirmed }); }); });
+  var avg = tl.length ? Math.round(tl.reduce(function (a, t) { return a + t.score; }, 0) / tl.length * 10) / 10 : null, showAll = UI.ovAll === st.id, shown = showAll ? tl : tl.slice(0, 5);
+  var tests = h('div', { class: 'ovsec' }, h('div', { class: 'between' }, h('h3', null, '테스트 결과'), tl.length ? h('span', { class: 'small' }, tl.length + '회 · 평균 ' + avg + '점 · 최고 ' + Math.max.apply(null, tl.map(function (t) { return t.score; })) + '점') : null),
+    tl.length ? h('ul', { class: 'ovtests' }, shown.map(function (t) { var g = t.goal != null && t.goal !== '' ? +t.goal : null;
+        return h('li', null, h('span', { class: 'small' }, dayLabel(t.date)), h('span', { class: 'ovtn' }, t.name + (t.lv ? ' · ' + t.lv : '')), h('b', null, t.score + '점'), g != null ? h('span', { class: 'chip ' + (t.score >= g ? 'ok' : 'mute') }, '목표 ' + g) : null, t.ok ? null : h('span', { class: 'chip mute' }, '확정 전')); }))
+      : h('p', { class: 'small' }, '아직 입력된 테스트 점수가 없습니다.'),
+    tl.length > 5 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.ovAll = showAll ? '' : st.id; render(true); } }, showAll ? '최근 5개만 보기' : '전체 ' + tl.length + '개 보기') : null);
+  var rec = mine.filter(function (v) { return v.status || (v.note && (v.note.progress || v.note.nextHw)) || v.memo; }).slice(0, 5);
+  var lessons = h('div', { class: 'ovsec' }, h('h3', null, '최근 수업 기록'),
+    rec.length ? h('ul', { class: 'ovrec' }, rec.map(function (v) { var n = v.note || {};
+        return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(v.date)), h('span', { class: 'chip' + (v.status === '출석' ? ' ok' : ' mute') }, v.status || '기록'), n.attitude ? h('span', { class: 'small' }, '태도 ' + n.attitude) : null, n.homework ? h('span', { class: 'small' }, '과제 ' + n.homework) : null, v.confirmed ? null : h('span', { class: 'chip mute' }, '확정 전')),
+          n.progress ? h('div', { class: 'small' }, '진도 · ' + n.progress) : null, n.nextHw ? h('div', { class: 'small' }, '과제 · ' + n.nextHw) : null, v.memo ? h('div', { class: 'small' }, '의견 · ' + v.memo) : null); }))
+      : h('p', { class: 'small' }, '아직 수업 기록이 없습니다.'));
+  return h('div', { class: 'card ovcard' }, h('h2', null, '한눈에 보기'), courses, tests, lessons);
+}
 /* 문제 확인용 정보: 이 학생의 스케줄 저장 내용과 계산된 회차를 글로 보여 줍니다. (이름 · 연락처는 넣지 않습니다) */
 function diagCard(st) {
   if (UI.diagSid !== st.id) return h('div', { class: 'card' }, h('div', { class: 'between' }, h('span', { class: 'small' }, '회차나 달력이 이상하게 보일 때, 확인용 정보를 복사해 보내 주세요.'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.diagSid = st.id; render(true); } }, '문제 확인용 정보 보기')));
@@ -1179,6 +1210,7 @@ function viewStudent() {
       stuStats(st, cym),
       isAdmin() ? S.guardians.filter(function (g) { return g.student_id === st.id; }).map(function (g) { var m = S.members.filter(function (x) { return x.id === g.member_id; })[0]; return m ? h('div', { class: 'parentapp' }, h('span', { class: 'small' }, m.name), memberApp(m)) : null; }) : null),
     payNote(st, true),
+    stuOverview(st),
     h('div', { class: 'hub two' },
       hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }),
       hubBtn('수업 달력', '보강 · 테스트일 지정', 0, open('cal')),
