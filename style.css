@@ -566,3 +566,5 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .ovgo:hover,.ovgo:focus-visible{background:#eef2ff}
 .ovarrow{margin-left:auto;font-size:12.5px;color:#4a5bd0;font-weight:700;white-space:nowrap}
 .ovgo.col .ovarrow{display:block;text-align:right;margin-top:2px}
+
+.prenote{padding:8px 10px;border-radius:10px;background:#fff4e0;color:#7a4b00;margin:0}

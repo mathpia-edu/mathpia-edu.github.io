@@ -153,7 +153,7 @@ function stuOverview(st) {
       return h('div', { class: 'ovcourse' }, h('div', { class: 'between' }, h('span', null, h('span', { class: 'chip' }, '과정 ' + (i + 1)), ' ', h('b', null, c.name)), cp.pct != null ? h('b', { class: 'ovpct' }, cp.pct + '%') : null),
         cp.pct != null ? h('div', { class: 'bar' }, h('i', { style: 'width:' + cp.pct + '%' })) : null,
         bs.length ? h('ul', { class: 'ovbooks' }, bs.map(function (b) { var bp = bookProg(st.id, b), r = bp ? null : njeLast(st.id, njeKey(c.name, b));
-          var next = bp && bp.done < bp.total ? (function () { var d = unitsDone(st.id)[b] || {}, u = tocOf(b).filter(function (x) { return !d[x.k]; })[0]; return u ? ' · 다음: ' + [u.l2, u.t].filter(Boolean).join(' › ') : ''; })() : '';
+          var next = bp && bp.done < bp.total ? (function () { var d = unitsDone(st.id, true)[b] || {}, u = tocOf(b).filter(function (x) { return !d[x.k]; })[0]; return u ? ' · 다음: ' + [u.l2, u.t].filter(Boolean).join(' › ') : ''; })() : '';
           return h('li', null, h('b', null, b), h('span', { class: 'small' }, bp ? ' 완료 ' + bp.done + ' / ' + bp.total + '단원 (' + (bp.total ? Math.round(bp.done * 100 / bp.total) : 0) + '%)' + next : r ? ' ' + njeText(b, r) + ' (' + dayLabel(r.date) + ')' : ' 아직 기록이 없습니다')); })) : h('p', { class: 'small' }, '교재가 아직 없습니다.')); })
       : h('p', { class: 'small' }, '과정이 아직 없습니다. 아래 "교재"에서 과정과 교재를 정해 주세요.'));
   var tl = []; mine.forEach(function (v) { var n = v.note || {}, d = S.days.get(v.date) || {};
@@ -411,10 +411,10 @@ function parseToc(text) {
 function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc(tocText(book)); return CY[key]; }
 /* 앱 정식 사용 시작일: 이 날짜 전의 기록은 테스트 점수만 보여 주고, 진도 · 태도 · 과제 · 의견 · 교재 기록은 화면과 진도율 계산에서 뺍니다. (출결과 회차 계산은 그대로) */
 function openDay() { var d = S.settings.openDate; return d === undefined || d === null ? '2027-01-04' : d; }
-function unitsDone(sid) { var key = 'u' + sid; if (CY[key]) return CY[key]; var o = {}, od = openDay();
+function unitsDone(sid, vis) { var key = (vis ? 'U' : 'u') + sid; if (CY[key]) return CY[key]; var o = {}, od = vis ? openDay() : '';
   S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units || v.date < od) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
   CY[key] = o; return o; }
-function bookProg(sid, book) { var l = tocOf(book); if (!l.length) return null; var d = unitsDone(sid)[book] || {}; return { done: l.filter(function (x) { return d[x.k]; }).length, total: l.length }; }
+function bookProg(sid, book) { var l = tocOf(book); if (!l.length) return null; var d = unitsDone(sid, true)[book] || {}; return { done: l.filter(function (x) { return d[x.k]; }).length, total: l.length }; }
 /* 과정의 진도율: 목차가 있는 교재가 있으면 자동 계산, 없으면 직접 넣은 숫자 */
 function coursePct(sid, x) { var parts = (x.books || []).map(function (b) { var p = bookProg(sid, b); return p ? { book: b, done: p.done, total: p.total } : null; }).filter(Boolean);
   if (!parts.length) return { pct: x.pct == null ? null : x.pct, auto: false, parts: [] };
@@ -422,7 +422,7 @@ function coursePct(sid, x) { var parts = (x.books || []).map(function (b) { var 
 function planBooks(sid, date) { var pl = planFor(sid, cycleYmOf(sid, date)), out = []; (pl.courses || []).forEach(function (c) { (c.books || []).forEach(function (b) { if (b && out.indexOf(b) < 0) out.push(b); }); }); return out; }
 function toggleUnits(sids, date, book, keys, on) { var names = {}; tocOf(book).forEach(function (l) { names[l.k] = l.t; });
   sids.forEach(function (sid) {
-    if (on) { var dn = unitsDone(sid)[book] || {}, add = keys.filter(function (k) { return !dn[k]; }); if (!add.length) return;
+    if (on) { var dn = unitsDone(sid, date >= openDay())[book] || {}, add = keys.filter(function (k) { return !dn[k]; }); if (!add.length) return;
       var n = Object.assign({}, (getSess(date, sid) || {}).note || {}), u = Object.assign({}, n.units || {}); u[book] = (u[book] || []).concat(add); n.units = u;
       var pr = n.progress || ''; add.forEach(function (k) { var t = names[k] || k; if (pr.indexOf(t) < 0) pr = pr ? pr + ', ' + t : t; }); n.progress = pr.slice(0, 300);
       patchSess(date, sid, { note: n }); }
@@ -446,8 +446,9 @@ function njeKey(course, book) { return (course || '') + '›' + book; }
 /* 누적 정답율 = (날마다 적은 맞은 문제 수의 합) ÷ (그날들에 푼 문제 수의 합). 그날 푼 문제 수 = 오늘 번호 − 그 단원의 지난번 번호.
    단원별 교재는 하루에 단원을 3줄까지 적을 수 있고(rows), 번호는 단원마다 따로 이어집니다. */
 function njeRows(r) { return (r && Array.isArray(r.rows) ? r.rows : r ? [{ unit: r.unit || '', to: r.to, ok: r.ok }] : []).filter(function (x) { return x && (+x.to || 0) > 0; }); }
-function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var recs = [];
-  var od = openDay(); S.sessions.forEach(function (v) { if (v.sid !== sid || v.date < od || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
+function njeStats(sid, key, vis) { var ck = (vis ? 'N' : 'n') + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var recs = [];
+  /* vis: 학부모 화면 · 한눈에 보기용(정식 사용 시작일부터만). 입력 화면은 전부 봅니다. */
+  var od = vis ? openDay() : ''; S.sessions.forEach(function (v) { if (v.sid !== sid || v.date < od || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
   recs.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
   var prev = {}, acc = {}, order = [], sumOk = 0, sumN = 0, by = {}, last = null;
   recs.forEach(function (rc) {
@@ -464,7 +465,7 @@ function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== und
     var rate = sumN ? Math.round(sumOk * 100 / sumN) : (rc.r.rate != null && rc.r.rate !== '' ? +rc.r.rate : null);
     last = by[rc.date] = { date: rc.date, rows: rows, rate: rate, to: rows[rows.length - 1].to, unit: rows[rows.length - 1].unit, units: order.map(function (u) { return { unit: u, to: prev[u], rate: acc[u] && acc[u].n ? Math.round(acc[u].ok * 100 / acc[u].n) : null }; }) }; });
   return (CY[ck] = { last: last, by: by }); }
-function njeLast(sid, key) { return njeStats(sid, key).last; }
+function njeLast(sid, key) { return njeStats(sid, key, true).last; }
 function njeText(book, r) { if (!r) return '';
   if (r.lrows) return r.lrows.map(function (x) { return [x.lv ? '난이도 ' + x.lv : '', x.vol ? x.vol + (/권$/.test(x.vol) ? '' : '권') : '', x.n ? x.n + '문항' + (x.ok != null ? ' 중 ' + Math.min(x.ok, x.n) + '개 맞음' : '') : '', x.drate != null ? '정답율 ' + x.drate + '%' : ''].filter(Boolean).join(' · '); }).join(' / ') + (r.rate != null && (r.lrows.length > 1 || r.rate !== r.drate) ? ' · 누적 정답율 ' + r.rate + '%' : '');
   var tot = njeTotal(book), us = (r.units || []).filter(function (u) { return u.unit; });
@@ -545,14 +546,14 @@ function njeBox(sids, date, course, book) {
 }
 function courseToc(sids, date, sid) {
   var cs = (planFor(sid, cycleYmOf(sid, date)).courses || []).filter(function (c) { return c && c.name; }); if (!cs.length) return null;
-  return h('div', { class: 'crsbox' }, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
+  return h('div', { class: 'crsbox' }, date < openDay() ? h('p', { class: 'small prenote' }, '앱 정식 사용 시작일(' + dayLabel(openDay()) + ') 전의 기록입니다. 여기에 적은 교재 진도는 저장되지만, 진도율과 학부모 화면에는 들어가지 않습니다.') : null, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
     return h('div', { class: 'crs' }, h('div', { class: 'crsh' }, h('span', { class: 'chip' }, '과정 ' + (i + 1)), h('b', null, c.name)),
       bs.length ? bs.map(function (b) { return isNje(b) ? njeBox(sids, date, c.name, b) : tocOf(b).length ? tocPicker(sids, date, [b]) : njeLvBox(sids, date, c.name, b, true); }) : h('p', { class: 'small crsnob' }, '교재가 아직 없습니다.')); }));
 }
 function tocPicker(sids, date, books) {
   var bl = (books || []).filter(function (b, i) { return b && books.indexOf(b) === i && tocOf(b).length; }); if (!bl.length || !sids.length) return null;
   UI.tocOpen = UI.tocOpen || {};
-  return h('div', { class: 'tocpick' }, bl.map(function (b) { var leaves = tocOf(b), dn = sids.map(function (x) { return unitsDone(x)[b] || {}; });
+  return h('div', { class: 'tocpick' }, bl.map(function (b) { var leaves = tocOf(b), dn = sids.map(function (x) { return unitsDone(x, date >= openDay())[b] || {}; });
     function st(l) { if (!dn.every(function (d) { return d[l.k]; })) return ''; return dn.every(function (d) { return d[l.k] === date; }) ? 'today' : 'done'; }
     var done = leaves.filter(st).length, open = !!UI.tocOpen[b];
     var head = h('button', { type: 'button', class: 'btn tochead', 'aria-expanded': open ? 'true' : 'false', onclick: function () { UI.tocOpen[b] = !open; render(true); } }, h('span', null, h('b', null, b), ' 목차에서 진도 고르기'), h('span', { class: 'small' }, '완료 ' + done + ' / ' + leaves.length + ' · ' + Math.round(done * 100 / leaves.length) + '% ' + (open ? '▲' : '▼')));
