@@ -171,7 +171,7 @@ function stuOverview(st) {
         return h('li', null, h('button', { type: 'button', class: 'ovgo col', title: '이 날 수업 기록 고치기', onclick: edit(v.date) }, h('div', { class: 'sl' }, h('b', null, dayLabel(v.date)), h('span', { class: 'chip' + (v.status === '출석' ? ' ok' : ' mute') }, v.status || '기록'), n.attitude ? h('span', { class: 'small' }, '태도 ' + n.attitude) : null, n.homework ? h('span', { class: 'small' }, '과제 ' + n.homework) : null, v.confirmed ? null : h('span', { class: 'chip mute' }, '확정 전')),
           n.progress ? h('div', { class: 'small' }, '진도 · ' + n.progress) : null, n.nextHw ? h('div', { class: 'small' }, '과제 · ' + n.nextHw) : null, v.memo ? h('div', { class: 'small' }, '의견 · ' + v.memo) : null, h('span', { class: 'ovarrow' }, '고치기 ›'))); }))
       : h('p', { class: 'small' }, od > today() ? '앱 정식 사용 시작일(' + dayLabel(od) + ')부터의 수업 기록이 여기에 나옵니다.' : '아직 수업 기록이 없습니다.'));
-  return h('div', { class: 'card ovcard' }, h('h2', null, '한눈에 보기'), od ? h('p', { class: 'small' }, '진도와 수업 기록은 앱 정식 사용 시작일(' + dayLabel(od) + ')부터의 것만 보여 줍니다. 그 전 기록은 테스트 점수만 나옵니다. 줄을 누르면 그날 수업 기록을 고칠 수 있습니다.') : null, courses, tests, lessons);
+  return h('div', { class: 'card ovcard' }, h('h2', null, '한눈에 보기'), od ? h('p', { class: 'small' }, '최근 수업 기록은 앱 정식 사용 시작일(' + dayLabel(od) + ')부터의 것만 보여 줍니다. 진도율과 테스트 점수는 그 전 기록도 포함합니다. 줄을 누르면 그날 수업 기록을 고칠 수 있습니다.') : null, courses, tests, lessons);
 }
 /* 문제 확인용 정보: 이 학생의 스케줄 저장 내용과 계산된 회차를 글로 보여 줍니다. (이름 · 연락처는 넣지 않습니다) */
 function diagCard(st) {
@@ -409,9 +409,9 @@ function parseToc(text) {
   return out;
 }
 function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc(tocText(book)); return CY[key]; }
-/* 앱 정식 사용 시작일: 이 날짜 전의 기록은 테스트 점수만 보여 주고, 진도 · 태도 · 과제 · 의견 · 교재 기록은 화면과 진도율 계산에서 뺍니다. (출결과 회차 계산은 그대로) */
+/* 앱 정식 사용 시작일: 이 날짜 전의 기록은 테스트 점수와 교재 진도(진도율 · 완료 단원 · 문제 풀이 기록)만 보여 주고, 진도 메모 · 태도 · 과제 · 의견은 화면에서 뺍니다. (출결과 회차 계산은 그대로) */
 function openDay() { var d = S.settings.openDate; return d === undefined || d === null ? '2027-01-04' : d; }
-function unitsDone(sid, vis) { var key = (vis ? 'U' : 'u') + sid; if (CY[key]) return CY[key]; var o = {}, od = vis ? openDay() : '';
+function unitsDone(sid, vis) { var key = (vis ? 'U' : 'u') + sid; if (CY[key]) return CY[key]; var o = {}, od = '';
   S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units || v.date < od) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
   CY[key] = o; return o; }
 function bookProg(sid, book) { var l = tocOf(book); if (!l.length) return null; var d = unitsDone(sid, true)[book] || {}; return { done: l.filter(function (x) { return d[x.k]; }).length, total: l.length }; }
@@ -448,7 +448,7 @@ function njeKey(course, book) { return (course || '') + '›' + book; }
 function njeRows(r) { return (r && Array.isArray(r.rows) ? r.rows : r ? [{ unit: r.unit || '', to: r.to, ok: r.ok }] : []).filter(function (x) { return x && (+x.to || 0) > 0; }); }
 function njeStats(sid, key, vis) { var ck = (vis ? 'N' : 'n') + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var recs = [];
   /* vis: 학부모 화면 · 한눈에 보기용(정식 사용 시작일부터만). 입력 화면은 전부 봅니다. */
-  var od = vis ? openDay() : ''; S.sessions.forEach(function (v) { if (v.sid !== sid || v.date < od || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
+  var od = ''; S.sessions.forEach(function (v) { if (v.sid !== sid || v.date < od || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
   recs.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
   var prev = {}, acc = {}, order = [], sumOk = 0, sumN = 0, by = {}, last = null;
   recs.forEach(function (rc) {
@@ -546,7 +546,7 @@ function njeBox(sids, date, course, book) {
 }
 function courseToc(sids, date, sid) {
   var cs = (planFor(sid, cycleYmOf(sid, date)).courses || []).filter(function (c) { return c && c.name; }); if (!cs.length) return null;
-  return h('div', { class: 'crsbox' }, date < openDay() ? h('p', { class: 'small prenote' }, '앱 정식 사용 시작일(' + dayLabel(openDay()) + ') 전의 기록입니다. 여기에 적은 교재 진도는 저장되지만, 진도율과 학부모 화면에는 들어가지 않습니다.') : null, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
+  return h('div', { class: 'crsbox' }, date < openDay() ? h('p', { class: 'small prenote' }, '앱 정식 사용 시작일(' + dayLabel(openDay()) + ') 전의 기록입니다. 여기에 적은 교재 진도는 진도율에 반영됩니다. (진도 메모 · 태도 · 과제 · 의견은 정식 사용일부터 학부모 화면에 보입니다)') : null, cs.map(function (c, i) { var bs = (c.books || []).filter(Boolean);
     return h('div', { class: 'crs' }, h('div', { class: 'crsh' }, h('span', { class: 'chip' }, '과정 ' + (i + 1)), h('b', null, c.name)),
       bs.length ? bs.map(function (b) { return isNje(b) ? njeBox(sids, date, c.name, b) : tocOf(b).length ? tocPicker(sids, date, [b]) : njeLvBox(sids, date, c.name, b, true); }) : h('p', { class: 'small crsnob' }, '교재가 아직 없습니다.')); }));
 }
@@ -2021,7 +2021,7 @@ function viewParent() {
   var myPapers = papersOf(st.id).filter(function (p) { return admin || paperAge(p) < PAPER_DAYS; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var paperNote = myPapers.length ? h('div', { class: 'card' }, h('h2', null, '채점한 시험지'), h('p', { class: 'small' }, '올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다. 그 뒤에는 점수만 남습니다.'),
     h('ul', { class: 'sess' }, myPapers.map(function (p) { var left = Math.max(0, Math.ceil(PAPER_DAYS - paperAge(p))); return h('li', null, h('div', { class: 'between' }, h('div', null, h('b', null, dayLabel(p.date)), h('div', { class: 'small' }, left ? left + '일 남음' : '기간 지남')), h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '시험지 보기'))); }))) : null;
-  var pnote = h('div', { class: 'card pnote' }, openDay() > today() ? h('p', null, h('b', null, '이 앱은 ' + dayLabel(openDay()) + '부터 정식으로 사용합니다.'), ' 그 전까지는 출결과 테스트 점수만 보이고, 진도 · 과제 · 수업 내용은 정식 사용일부터 기록됩니다.') : null, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. ' + (byCycle ? '학습 데이터는 수업료 결제 기준인 이번 회차(' + plan.count + '회, ' + dayLabel(since) + ' 시작) 것만 볼 수 있고, 지난 회차 기록은 확인할 수 없습니다.' : '학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.')));
+  var pnote = h('div', { class: 'card pnote' }, openDay() > today() ? h('p', null, h('b', null, '이 앱은 ' + dayLabel(openDay()) + '부터 정식으로 사용합니다.'), ' 그 전까지는 출결, 테스트 점수, 교재 진도율만 보이고, 과제 · 수업 내용은 정식 사용일부터 기록됩니다.') : null, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. ' + (byCycle ? '학습 데이터는 수업료 결제 기준인 이번 회차(' + plan.count + '회, ' + dayLabel(since) + ' 시작) 것만 볼 수 있고, 지난 회차 기록은 확인할 수 없습니다.' : '학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.')));
   /* 동의 전이라도 원장 · 선생님은 학부모 화면을 그대로 볼 수 있습니다. 학부모 계정에서만 동의 화면으로 막습니다. */
   if (needConsent(st) && !isStaff()) return [pushCard(), parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
   /* 과제 · 특이사항: 최근 1개월 수업 기록에서 선생님이 적은 것만 모아 보여 줍니다. 특이사항은 적힌 것이 있을 때만 나옵니다. */
@@ -2050,7 +2050,7 @@ function viewSetup() {
     h('p', { class: 'small' }, '수업료 금액은 "설정 > 수업료 표"에서 과정별로 입력하고, 학생의 스케줄에서 골라 지정합니다.'),
     h('div', { class: 'row' }, field('지정 보강 요일', mdow), field('보강 시작 시각', mtime), field('입금 은행 · 예금주', accName), field('입금 계좌번호', acc)),
     field('카카오페이 송금 링크 (선택 · 넣으면 학부모 화면에 버튼이 생깁니다)', kpay),
-    field('앱 정식 사용 시작일 (이 날짜 전의 기록은 테스트 점수만 보이고, 진도 · 수업 내용은 보이지 않습니다. 비우면 모두 보입니다)', opn),
+    field('앱 정식 사용 시작일 (이 날짜 전의 기록은 테스트 점수와 교재 진도율만 보이고, 수업 내용 · 과제 · 의견은 보이지 않습니다. 비우면 모두 보입니다)', opn),
     h('p', { class: 'small' }, '"입금 은행 · 예금주"는 은행 이름을 맨 앞에 적어 주세요(예: 하나은행 매쓰피아수학학원). 토스 송금 버튼이 이 은행 이름과 계좌번호로 만들어집니다.'),
     h('p', { class: 'small' }, '지정 보강 요일을 정해 두면, 수업 달력에서 날짜를 눌렀을 때 "지정 보강일로" 버튼 한 번으로 보강일이 정해집니다.'),
     h('div', { class: 'lab' }, '등원 · 하원 앱 알림'),
