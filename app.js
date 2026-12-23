@@ -379,12 +379,14 @@ function toggleUnits(sids, date, book, keys, on) { var names = {}; tocOf(book).f
 /* ===== N제 교재 (과제 · 문제풀이 수업용) =====
    이름에 "N제"가 들어간 교재는 목차 대신 "몇 번까지 풀었는지"와 "누적 정답율"만 적습니다.
    그날 수업 기록의 note.nje = { "과정›교재": { to, rate, unit } } 에 남고, 가장 최근 기록이 현재 상태입니다. */
-var NJE_BOOKS = ['MKTI 내신 N제(단원별, 100제)', 'MKTI 내신 N제(과정별 100제)', 'MKTI 내신 N제(과정별 200제)', 'MKTI 내신 N제(중1, 100제)', 'MKTI 내신 N제(중2, 100제)', 'MKTI 내신 N제(중3, 100제)'];
+var NJE_BOOKS = ['MKTI 내신 N제(단원별, 100제)', 'MKTI 내신 N제(과정별 100제)', 'MKTI 내신 N제(과정별 200제)', 'MKTI 내신 N제(중1, 100제)', 'MKTI 내신 N제(중2, 100제)', 'MKTI 내신 N제(중3, 100제)', 'MKTI 내신 N제(100제)', 'MKTI 유형 N제(100제)'];
 /* 학년별 N제(이름에 "(중3, …" 처럼 학년이 들어간 것)는 난이도 · 권수 · 푼 문항 수 · 맞은 문항 수를 한 줄로 적습니다. */
 function njeLevel(book) { return /\((초|중|고)\s*\d/.test(book || ''); }
 function isNje(book) { return /N\s*제/i.test(book || ''); }
 function njeTotal(book) { var m = /(\d+)\s*제/.exec(book || ''); return m ? +m[1] : 0; }
-function njeByUnit(book) { return /단원별/.test(book || ''); }
+/* "MKTI 내신 N제(100제)" · "MKTI 유형 N제(100제)" 처럼 괄호 안에 문제 수만 있는 N제: 단원 또는 과정명 · 난이도 · 몇 번까지 · 오늘 맞은 수 · 오늘 정답율 */
+function njeGeneric(book) { return /N\s*제\s*\(\s*\d+\s*제\s*\)/i.test(book || ''); }
+function njeByUnit(book) { return /단원별/.test(book || '') || njeGeneric(book); }
 function njeKey(course, book) { return (course || '') + '›' + book; }
 /* 누적 정답율 = (날마다 적은 맞은 문제 수의 합) ÷ (그날들에 푼 문제 수의 합). 그날 푼 문제 수 = 오늘 번호 − 그 단원의 지난번 번호.
    단원별 교재는 하루에 단원을 3줄까지 적을 수 있고(rows), 번호는 단원마다 따로 이어집니다. */
@@ -446,12 +448,12 @@ function njeLvBox(sids, date, course, book, plain) {
 }
 function njeBox(sids, date, course, book) {
   if (njeLevel(book)) return njeLvBox(sids, date, course, book);
-  var key = njeKey(course, book), tot = njeTotal(book), multi = njeByUnit(book), todayRows = njeRows((((getSess(date, sids[0]) || {}).note || {}).nje || {})[key]);
+  var key = njeKey(course, book), tot = njeTotal(book), multi = njeByUnit(book), gen = njeGeneric(book), todayRows = njeRows((((getSess(date, sids[0]) || {}).note || {}).nje || {})[key]);
   var st0 = njeStats(sids[0], key), prev = null; Object.keys(st0.by).sort().forEach(function (d) { if (d < date) prev = st0.by[d]; });
   var rowN = multi ? njeRowN(key, date, todayRows.length, 3) : 1;
   var lines = []; for (var i = 0; i < rowN; i++) { (function (i) { var tr = todayRows[i] || {}, pu = prev && prev.units && prev.units.filter(function (u) { return u.unit; })[i];
       lines.push({ lv: multi ? h('input', { type: 'text', maxlength: '10', value: tr.lv || '', placeholder: '예: 상', 'aria-label': '난이도 ' + (i + 1) }) : null,
-        unit: multi ? h('input', { type: 'text', value: tr.unit || '', placeholder: pu ? '지난번: ' + pu.unit : '예: ' + (i + 1) + '단원', 'aria-label': '단원 ' + (i + 1) }) : null,
+        unit: multi ? h('input', { type: 'text', value: tr.unit || '', placeholder: pu ? '지난번: ' + pu.unit : (gen ? '예: 2단원 / 공통수학1' : '예: ' + (i + 1) + '단원'), 'aria-label': (gen ? '단원 또는 과정명 ' : '단원 ') + (i + 1) }) : null,
         to: h('input', { type: 'number', inputmode: 'numeric', min: '0', max: tot || '9999', value: tr.to || '', placeholder: multi ? (pu ? '지난번 ' + pu.to + '번' : '예: 35') : (prev && prev.to ? '지난번 ' + prev.to + '번' : '예: 35'), 'aria-label': '몇 번까지 ' + (i + 1) }),
         ok: h('input', { type: 'number', inputmode: 'numeric', min: '0', value: tr.ok == null ? '' : tr.ok, placeholder: '예: 10', 'aria-label': '맞은 문제 수 ' + (i + 1) }),
         rate: h('output', { class: 'njerate', 'aria-label': '정답율 ' + (i + 1) }, '–') }); })(i); }
@@ -459,13 +461,13 @@ function njeBox(sids, date, course, book) {
   function pctOf(x) { return x && x.ok != null && x.n ? Math.round(Math.min(x.ok, x.n) * 100 / x.n) + '%' : '–'; }
   function show() { var r = njeStats(sids[0], key).by[date];
     /* 줄마다 정답율: 화면에 적힌 순서대로, 번호가 있는 줄만 계산 결과와 짝지어 보여 줍니다. */
-    var qi = 0; lines.forEach(function (l) { var has = (+l.to.value || 0) > 0, x = has && r ? r.rows[qi++] : null; l.rate.textContent = multi ? (x && x.urate != null ? x.urate + '%' : '–') : pctOf(x); });
-    total.textContent = (multi ? '전체 단원 합계 정답율 ' : '누적 정답율 ') + (r && r.rate != null ? r.rate + '%' : '–');
+    var qi = 0; lines.forEach(function (l) { var has = (+l.to.value || 0) > 0, x = has && r ? r.rows[qi++] : null; l.rate.textContent = multi && !gen ? (x && x.urate != null ? x.urate + '%' : '–') : pctOf(x); });
+    total.textContent = (gen ? '누적 정답율 (전체) ' : multi ? '전체 단원 합계 정답율 ' : '누적 정답율 ') + (r && r.rate != null ? r.rate + '%' : '–');
     info.textContent = !r ? '번호와 맞은 문제 수를 적으면 누적 정답율이 자동으로 계산됩니다.'
       : r.rows.map(function (x) { return (x.unit ? x.unit + ' ' : '오늘 ') + (x.base + 1) + '~' + x.to + '번 (' + x.n + '문제)' + (x.ok == null ? ' · 맞은 문제 수를 적어 주세요' : ' 중 ' + Math.min(x.ok, x.n) + '개 맞음 (오늘 ' + pctOf(x) + ')'); }).join(' / ') + (!multi && r.rate != null ? ' · 누적 정답율 ' + r.rate + '%' : ''); }
   function save() { var rows = lines.map(function (l) { var t = l.to.value === '' ? '' : Math.max(0, Math.min(tot || 9999, +l.to.value || 0)), k = l.ok.value === '' ? '' : Math.max(0, +l.ok.value || 0), u = l.unit ? l.unit.value.trim().slice(0, 40) : '', v = l.lv ? l.lv.value.trim().slice(0, 10) : '';
       return t === '' && k === '' ? null : (v ? { lv: v, unit: u, to: t, ok: k } : { unit: u, to: t, ok: k }); }).filter(Boolean);
-    if (multi && rows.some(function (x) { return !x.unit; })) { toast('단원 이름도 적어 주세요. (예: 2단원)'); }
+    if (multi && rows.some(function (x) { return !x.unit; })) { toast(gen ? '단원 또는 과정명도 적어 주세요. (예: 2단원, 공통수학1)' : '단원 이름도 적어 주세요. (예: 2단원)'); }
     sids.forEach(function (sid) { var n = Object.assign({}, (getSess(date, sid) || {}).note || {}), m = Object.assign({}, n.nje || {});
       if (!rows.length) delete m[key]; else m[key] = multi ? { rows: rows } : { to: rows[0].to, ok: rows[0].ok };
       if (Object.keys(m).length) n.nje = m; else delete n.nje; patchSess(date, sid, { note: n }); });
@@ -476,11 +478,14 @@ function njeBox(sids, date, course, book) {
   lines.forEach(function (l) { [l.lv, l.unit, l.to, l.ok].forEach(function (x) { if (x) x.onchange = save; }); }); show();
   return h('div', { class: 'njebox' }, h('div', { class: 'between' }, h('b', null, book), h('span', { class: 'chip mute' }, '과제 · 문제풀이용')),
     prev ? h('p', { class: 'small' }, '지난 기록 ' + dayLabel(prev.date) + ' · ' + njeText(book, prev)) : null,
-    multi ? h('div', { class: 'njegrid u5' }, h('span', { class: 'lab' }, '난이도'), h('span', { class: 'lab' }, '단원'), h('span', { class: 'lab' }, '몇 번까지'), h('span', { class: 'lab' }, '맞은 수'), h('span', { class: 'lab' }, '정답율'),
+    gen ? h('div', { class: 'njegrid g5' }, h('span', { class: 'lab' }, '단원 또는 과정명'), h('span', { class: 'lab' }, '난이도'), h('span', { class: 'lab' }, '몇 번까지 풀었나요?'), h('span', { class: 'lab' }, '오늘 맞은 문제 수'), h('span', { class: 'lab' }, '오늘 정답율'),
+        lines.reduce(function (acc, l) { return acc.concat([l.unit, l.lv, l.to, l.ok, l.rate]); }, []))
+    : multi ? h('div', { class: 'njegrid u5' }, h('span', { class: 'lab' }, '난이도'), h('span', { class: 'lab' }, '단원'), h('span', { class: 'lab' }, '몇 번까지'), h('span', { class: 'lab' }, '맞은 수'), h('span', { class: 'lab' }, '정답율'),
         lines.reduce(function (acc, l) { return acc.concat([l.lv, l.unit, l.to, l.ok, l.rate]); }, []))
       : h('div', { class: 'row' }, field('몇 번까지 풀었나요' + (tot ? ' (전체 ' + tot + '문제)' : ''), lines[0].to), field('오늘 맞은 문제 수', lines[0].ok), field('오늘 정답율', lines[0].rate)), h('div', { class: 'njesum' }, total), info,
     multi ? h('div', { class: 'njeaddrow' }, njeAddBtn(key, date, rowN)) : null,
-    multi ? h('p', { class: 'small' }, '오늘 푼 단원만 적으면 됩니다. 쓰지 않는 줄은 비워 두세요. 번호와 정답율은 난이도 · 단원이 같은 것끼리 이어서 계산합니다(처음 푼 날부터 지금까지 합친 값).' + (tot ? ' 단원마다 ' + tot + '문제 기준입니다.' : '')) : null,
+    gen ? h('p', { class: 'small' }, '오늘 푼 것만 적으면 됩니다. 쓰지 않는 줄은 비워 두세요. 번호는 단원(과정명) · 난이도가 같은 것끼리 이어지고, 오늘 정답율은 오늘 푼 문제만으로 계산합니다.' + (tot ? ' 단원(과정)마다 ' + tot + '문제 기준입니다.' : ''))
+    : multi ? h('p', { class: 'small' }, '오늘 푼 단원만 적으면 됩니다. 쓰지 않는 줄은 비워 두세요. 번호와 정답율은 난이도 · 단원이 같은 것끼리 이어서 계산합니다(처음 푼 날부터 지금까지 합친 값).' + (tot ? ' 단원마다 ' + tot + '문제 기준입니다.' : '')) : null,
     sids.length > 1 ? h('p', { class: 'small' }, '반 학생 ' + sids.length + '명에게 같은 값이 들어갑니다. 학생마다 다르면 학생별 화면에서 고쳐 주세요.') : null);
 }
 function courseToc(sids, date, sid) {

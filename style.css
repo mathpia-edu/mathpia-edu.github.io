@@ -537,3 +537,14 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .njegrid.p4{grid-template-columns:1fr 1.1fr 1.1fr .9fr}
 .njegrid.p4 .lab{font-size:12.5px;white-space:nowrap}
 .njebox.plain{background:#f4f7fb;border-color:#d9e0ec}
+
+.njegrid.g5{grid-template-columns:1.6fr .8fr 1fr 1fr .9fr;align-items:end}
+.njegrid.g5 .lab{font-size:11.5px;line-height:1.25}
+
+.njegrid input{padding:9px 6px;font-size:14.5px;text-align:center}
+.njegrid input[type=text]{text-align:left}
+.njegrid.g5{grid-template-columns:1.7fr .8fr .9fr .9fr .9fr;gap:6px 5px}
+.njegrid .njerate{padding:9px 2px;font-size:14px}
+
+.njegrid input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.njegrid input[type=number]::-webkit-outer-spin-button,.njegrid input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
