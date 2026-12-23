@@ -120,6 +120,27 @@ function markParts(m) { m = m || ''; if (m === '보강예정') return { base: ''
 function statLabel(s) { if (!s || !s.status) return ''; var m = markOf(s); if (s.status === '사전결석' && m) { var mp = markParts(m); return mp.base && mp.mk ? mp.base + ' · 보강 예정' : mp.mk ? '보강 예정' : m; } return s.status === '당일결석' ? '결석' : s.status; }
 /* 수업 기록은 고칠 때마다 서버에 저장하고, 동시에 이 기기에도 임시로 남겨 둡니다.
    서버 저장이 끝나면 임시본을 지우고, 저장이 안 된 채 앱이 닫혔으면 다음에 열 때 되살립니다. */
+/* 학생 한 명의 과정 · 교재 고르기 (홈 > 교재 의 목록과 학생 화면의 "교재"에서 같이 씁니다) */
+function stuBookRow(st, solo) {
+    var bp = bestPlan(st.id, cycleYmOf(st.id, today())), raw = bp.data || {}, cur = (raw.courses || []), openIt = solo || UI.bkSid === st.id;
+    var sum = cur.length ? cur.map(function (c) { return c.name + (c.books && c.books.length ? ': ' + c.books.join(', ') : ': 교재 없음'); }).join(' / ') : (bp.ym ? '과정 · 교재가 아직 없습니다' : '스케줄이 아직 없습니다');
+    var headRow = h('div', { class: 'between' }, h('span', null, h('b', null, st.name), st.school ? h('span', { class: 'small' }, ' ' + sch(st)) : null),
+      solo && bp.ym ? null : bp.ym ? h('button', { type: 'button', class: 'btn sm' + (cur.length ? '' : ' pri'), onclick: function () { UI.bkSid = openIt ? '' : st.id; render(true); } }, openIt ? '닫기' : (cur.length ? '교재 고치기' : '교재 넣기'))
+        : h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '스케줄 먼저 만들기'));
+    if (!openIt || !bp.ym) return h(solo ? 'div' : 'li', null, headRow, h('p', { class: 'small' }, sum));
+    var cs3 = cur.concat([{}, {}, {}]).slice(0, 3), ins = cs3.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses2', value: c.name || '', placeholder: '과정 (선택 또는 직접 입력)' }), b: [0, 1].map(function (i) { return h('input', { type: 'text', list: 'dl-books2', value: b[i] || '', placeholder: '교재 ' + (i + 1) }); }), pct: c.pct }; });
+    function saveIt(e) { e.preventDefault();
+      var miss = ins.filter(function (c) { return !c.name.value.trim() && c.b.some(function (x) { return x.value.trim(); }); });
+      if (miss.length) { toast('교재를 넣은 줄에는 과정 이름도 적어 주세요.'); return; }
+      var courses = ins.map(function (c) { return { name: c.name.value.trim(), books: c.b.map(function (x) { return x.value.trim(); }).filter(Boolean), pct: c.pct == null ? null : c.pct }; }).filter(function (c) { return c.name; });
+      var data = Object.assign({}, raw, { courses: courses }), key = st.id + '_' + bp.ym;
+      (cyClear(), S.plans).set(key, data); UI.bkSid = '';
+      API.savePlan(st.id, bp.ym, data).then(function () { toast(st.name + ' 학생 교재를 저장했습니다.'); }, fail); render(true); }
+    return h(solo ? 'div' : 'li', null, solo ? h('p', { class: 'small' }, '지금: ' + sum) : headRow, h('form', { class: 'sbform', onsubmit: saveIt },
+      ins.map(function (c, i) { return h('div', { class: 'sbrow' }, h('div', { class: 'lab' }, '과정 ' + (i + 1)), c.name, h('div', { class: 'sbbooks' }, c.b)); }),
+      h('p', { class: 'small' }, '교재 칸을 누르면 등록된 교재 목록이 나옵니다. 목차가 있는 교재를 고르면 수업 기록에서 목차가 자동으로 뜹니다.'),
+      h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '저장'), h('button', { type: 'button', class: 'btn', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '수업 요일 · 횟수까지 고치기'))));
+}
 /* 문제 확인용 정보: 이 학생의 스케줄 저장 내용과 계산된 회차를 글로 보여 줍니다. (이름 · 연락처는 넣지 않습니다) */
 function diagCard(st) {
   if (UI.diagSid !== st.id) return h('div', { class: 'card' }, h('div', { class: 'between' }, h('span', { class: 'small' }, '회차나 달력이 이상하게 보일 때, 확인용 정보를 복사해 보내 주세요.'), h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.diagSid = st.id; render(true); } }, '문제 확인용 정보 보기')));
@@ -1161,6 +1182,7 @@ function viewStudent() {
     h('div', { class: 'hub two' },
       hubBtn('오늘 수업 기록', '출석, 진도, 태도, 의견', 0, function () { go('today', { date: today(), openSid: st.id, pickSid: st.id, showOff: true }); }),
       hubBtn('수업 달력', '보강 · 테스트일 지정', 0, open('cal')),
+      hubBtn('교재', (function () { var cs = (planFor(st.id, cycleYmOf(st.id, today())).courses || []).filter(function (c) { return c && c.name; }); return cs.length ? cs.map(function (c) { return c.name + (c.books && c.books.length ? ': ' + c.books.join(', ') : ''); }).join(' / ') : '과정 · 교재 고르기'; })(), 0, open('book')),
       hubBtn('스케줄 · 교재', '요일, 시각, 과정, 진도율', 0, open('plan')),
       hubBtn('휴원 기간', leaveList(st.id).filter(function (b) { return b.to >= today(); }).length ? leaveList(st.id).filter(function (b) { return b.to >= today(); }).map(leaveLabel).slice(0, 2).join(' · ') : '휴가 · 일정 기간 쉬는 날 지정', 0, open('leave')),
       hubBtn('요일 · 시간 변경', pl.alt ? (+pl.alt.from.slice(5, 7)) + '/' + (+pl.alt.from.slice(8)) + '부터 ' + listLabel(pl.alt.dayList) : '회차 중간에 요일 · 시각 바꾸기 (회차는 이어짐)', 0, open('chg')),
@@ -1170,7 +1192,7 @@ function viewStudent() {
       hubBtn('학부모 화면', '학부모에게 보이는 모습', 0, function () { go('parent', { parentId: st.id, month: today().slice(0, 7), fromStudent: true }); }),
       hubBtn('월말 종합 의견', '학부모에게 보이는 한 달 총평', 0, open('report')),
       isLeft(st.id) ? hubBtn('퇴원 학생 목록으로', '퇴원 ' + dayLabel(leftMap()[st.id]) + ' · 재등록 · 완전 삭제', 0, function () { go('students', { planId: '', stSec: '', leftView: true }); }) : hubBtn('퇴원 처리', '기록은 보관하고 수업 목록에서 뺍니다', 0, open('del')))];
-  var back = backBar(st.name, open(''), ({ cal: '수업 달력', plan: '스케줄 · 교재', chg: '요일 · 시간 변경', leave: '휴원 기간', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '퇴원 처리', report: '월말 종합 의견' })[sec]);
+  var back = backBar(st.name, open(''), ({ cal: '수업 달력', book: '교재', plan: '스케줄 · 교재', chg: '요일 · 시간 변경', leave: '휴원 기간', agree: '등록 동의', fee: '수업료', info: '기본 정보', del: '퇴원 처리', report: '월말 종합 의견' })[sec]);
   if (sec === 'report') return [back, reportForm(st)];
   if (sec === 'info') return [back, studentForm(st)];
   if (sec === 'leave') { var lvName = h('input', { type: 'text', maxlength: '12', placeholder: '예: 가족 여행, 휴가, 휴원' }), lvFrom = h('input', { type: 'date' }), lvTo = h('input', { type: 'date' }), lvs = leaveList(st.id);
@@ -1202,6 +1224,10 @@ function viewStudent() {
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: function () { var d = lvDate.value || today(); setLeft(st.id, d, st.name + ' 학생을 퇴원 처리했습니다.'); go('students', { planId: '', stSec: '', leftView: true }); } }, '퇴원 처리'),
         h('button', { type: 'button', class: 'btn', onclick: open('') }, '취소')))]; }
   var parts = planParts(st);
+  if (sec === 'book') return [back, h('div', { class: 'card' }, h('h2', null, st.name + ' 학생 교재'),
+    h('p', { class: 'small' }, '과정과 교재를 고르고 저장하면 바로 적용됩니다. 교재 칸을 누르면 등록된 교재 목록이 나옵니다.'),
+    h('datalist', { id: 'dl-courses2' }, courseList().map(function (x) { return h('option', { value: x }); })), h('datalist', { id: 'dl-books2' }, bookList().map(function (x) { return h('option', { value: x }); })),
+    stuBookRow(st, true))];
   return sec === 'cal' ? [back, parts.month, parts.cal] : sec === 'chg' ? [back, parts.month, parts.change, parts.cal] : [back, parts.month, parts.form, isAdmin() ? diagCard(st) : null];
 }
 
@@ -2022,26 +2048,7 @@ function viewSetup() {
     h('h2', null, '교재 목록 (미리 입력)'), h('p', { class: 'small' }, '여기에 넣어 둔 교재는 수업 스케줄의 교재 칸에서 목록으로 고를 수 있습니다. 목록에 없는 교재는 칸에 직접 입력하면 됩니다.'),
     field('교재 이름 (한 줄에 하나)', btxt), h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '교재 목록 저장')));
   /* 학생별 교재: 학생마다 지금 쓰는 과정과 교재를 한곳에서 보고 고칩니다. (학생 > 스케줄 · 교재 와 같은 자료) */
-  var sbRows = studentList().map(function (st) {
-    var bp = bestPlan(st.id, cycleYmOf(st.id, today())), raw = bp.data || {}, cur = (raw.courses || []), openIt = UI.bkSid === st.id;
-    var sum = cur.length ? cur.map(function (c) { return c.name + (c.books && c.books.length ? ': ' + c.books.join(', ') : ': 교재 없음'); }).join(' / ') : (bp.ym ? '과정 · 교재가 아직 없습니다' : '스케줄이 아직 없습니다');
-    var headRow = h('div', { class: 'between' }, h('span', null, h('b', null, st.name), st.school ? h('span', { class: 'small' }, ' ' + sch(st)) : null),
-      bp.ym ? h('button', { type: 'button', class: 'btn sm' + (cur.length ? '' : ' pri'), onclick: function () { UI.bkSid = openIt ? '' : st.id; render(true); } }, openIt ? '닫기' : (cur.length ? '교재 고치기' : '교재 넣기'))
-        : h('button', { type: 'button', class: 'btn sm', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '스케줄 먼저 만들기'));
-    if (!openIt || !bp.ym) return h('li', null, headRow, h('p', { class: 'small' }, sum));
-    var cs3 = cur.concat([{}, {}, {}]).slice(0, 3), ins = cs3.map(function (c) { var b = (c.books || []).concat(['', '', '']); return { name: h('input', { type: 'text', list: 'dl-courses2', value: c.name || '', placeholder: '과정 (선택 또는 직접 입력)' }), b: [0, 1].map(function (i) { return h('input', { type: 'text', list: 'dl-books2', value: b[i] || '', placeholder: '교재 ' + (i + 1) }); }), pct: c.pct }; });
-    function saveIt(e) { e.preventDefault();
-      var miss = ins.filter(function (c) { return !c.name.value.trim() && c.b.some(function (x) { return x.value.trim(); }); });
-      if (miss.length) { toast('교재를 넣은 줄에는 과정 이름도 적어 주세요.'); return; }
-      var courses = ins.map(function (c) { return { name: c.name.value.trim(), books: c.b.map(function (x) { return x.value.trim(); }).filter(Boolean), pct: c.pct == null ? null : c.pct }; }).filter(function (c) { return c.name; });
-      var data = Object.assign({}, raw, { courses: courses }), key = st.id + '_' + bp.ym;
-      (cyClear(), S.plans).set(key, data); UI.bkSid = '';
-      API.savePlan(st.id, bp.ym, data).then(function () { toast(st.name + ' 학생 교재를 저장했습니다.'); }, fail); render(true); }
-    return h('li', null, headRow, h('form', { class: 'sbform', onsubmit: saveIt },
-      ins.map(function (c, i) { return h('div', { class: 'sbrow' }, h('div', { class: 'lab' }, '과정 ' + (i + 1)), c.name, h('div', { class: 'sbbooks' }, c.b)); }),
-      h('p', { class: 'small' }, '교재 칸을 누르면 등록된 교재 목록이 나옵니다. 목차가 있는 교재를 고르면 수업 기록에서 목차가 자동으로 뜹니다.'),
-      h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, '저장'), h('button', { type: 'button', class: 'btn', onclick: function () { go('student', { planId: st.id, stSec: 'plan' }); } }, '수업 요일 · 횟수까지 고치기'))));
-  });
+  var sbRows = studentList().map(function (st) { return stuBookRow(st, false); });
   var sbCard = h('div', { class: 'card' }, h('h2', null, '학생별 교재'),
     h('p', { class: 'small' }, '학생마다 쓰는 과정과 교재를 여기서 한 번에 정합니다. 교재 이름, 목차도 이 화면 아래에서 함께 관리합니다.'),
     h('datalist', { id: 'dl-courses2' }, courseList().map(function (x) { return h('option', { value: x }); })), h('datalist', { id: 'dl-books2' }, bookList().map(function (x) { return h('option', { value: x }); })),
