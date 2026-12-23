@@ -145,7 +145,8 @@ function stuBookRow(st, solo) {
 function stuOverview(st) {
   var mine = []; S.sessions.forEach(function (v) { if (v.sid === st.id) mine.push(v); }); mine.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var pl = planFor(st.id, cycleYmOf(st.id, today())), cs = (pl.courses || []).filter(function (c) { return c && c.name; });
-  var lastProg = mine.filter(function (v) { return v.note && v.note.progress; })[0];
+  var od = openDay(), lastProg = mine.filter(function (v) { return v.date >= od && v.note && v.note.progress; })[0];
+  function edit(d) { return function () { go('today', { date: d, openSid: st.id, pickSid: st.id, showOff: true }); window.scrollTo(0, 0); }; }
   var courses = h('div', { class: 'ovsec' }, h('h3', null, '과정별 현재 진도'),
     lastProg ? h('p', { class: 'small' }, '최근 진도 (' + dayLabel(lastProg.date) + '): ', h('b', null, lastProg.note.progress)) : null,
     cs.length ? cs.map(function (c, i) { var cp = coursePct(st.id, c), bs = (c.books || []).filter(Boolean);
@@ -161,16 +162,16 @@ function stuOverview(st) {
   var avg = tl.length ? Math.round(tl.reduce(function (a, t) { return a + t.score; }, 0) / tl.length * 10) / 10 : null, showAll = UI.ovAll === st.id, shown = showAll ? tl : tl.slice(0, 5);
   var tests = h('div', { class: 'ovsec' }, h('div', { class: 'between' }, h('h3', null, '테스트 결과'), tl.length ? h('span', { class: 'small' }, tl.length + '회 · 평균 ' + avg + '점 · 최고 ' + Math.max.apply(null, tl.map(function (t) { return t.score; })) + '점') : null),
     tl.length ? h('ul', { class: 'ovtests' }, shown.map(function (t) { var g = t.goal != null && t.goal !== '' ? +t.goal : null;
-        return h('li', null, h('span', { class: 'small' }, dayLabel(t.date)), h('span', { class: 'ovtn' }, t.name + (t.lv ? ' · ' + t.lv : '')), h('b', null, t.score + '점'), g != null ? h('span', { class: 'chip ' + (t.score >= g ? 'ok' : 'mute') }, '목표 ' + g) : null, t.ok ? null : h('span', { class: 'chip mute' }, '확정 전')); }))
+        return h('li', null, h('button', { type: 'button', class: 'ovgo', title: '이 날 수업 기록 고치기', onclick: edit(t.date) }, h('span', { class: 'small' }, dayLabel(t.date)), h('span', { class: 'ovtn' }, t.name + (t.lv ? ' · ' + t.lv : '')), h('b', null, t.score + '점'), g != null ? h('span', { class: 'chip ' + (t.score >= g ? 'ok' : 'mute') }, '목표 ' + g) : null, t.ok ? null : h('span', { class: 'chip mute' }, '확정 전'), h('span', { class: 'ovarrow' }, '고치기 ›'))); }))
       : h('p', { class: 'small' }, '아직 입력된 테스트 점수가 없습니다.'),
     tl.length > 5 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.ovAll = showAll ? '' : st.id; render(true); } }, showAll ? '최근 5개만 보기' : '전체 ' + tl.length + '개 보기') : null);
-  var rec = mine.filter(function (v) { return v.status || (v.note && (v.note.progress || v.note.nextHw)) || v.memo; }).slice(0, 5);
+  var rec = mine.filter(function (v) { return v.date >= od && (v.status || (v.note && (v.note.progress || v.note.nextHw)) || v.memo); }).slice(0, 5);
   var lessons = h('div', { class: 'ovsec' }, h('h3', null, '최근 수업 기록'),
     rec.length ? h('ul', { class: 'ovrec' }, rec.map(function (v) { var n = v.note || {};
-        return h('li', null, h('div', { class: 'sl' }, h('b', null, dayLabel(v.date)), h('span', { class: 'chip' + (v.status === '출석' ? ' ok' : ' mute') }, v.status || '기록'), n.attitude ? h('span', { class: 'small' }, '태도 ' + n.attitude) : null, n.homework ? h('span', { class: 'small' }, '과제 ' + n.homework) : null, v.confirmed ? null : h('span', { class: 'chip mute' }, '확정 전')),
-          n.progress ? h('div', { class: 'small' }, '진도 · ' + n.progress) : null, n.nextHw ? h('div', { class: 'small' }, '과제 · ' + n.nextHw) : null, v.memo ? h('div', { class: 'small' }, '의견 · ' + v.memo) : null); }))
-      : h('p', { class: 'small' }, '아직 수업 기록이 없습니다.'));
-  return h('div', { class: 'card ovcard' }, h('h2', null, '한눈에 보기'), courses, tests, lessons);
+        return h('li', null, h('button', { type: 'button', class: 'ovgo col', title: '이 날 수업 기록 고치기', onclick: edit(v.date) }, h('div', { class: 'sl' }, h('b', null, dayLabel(v.date)), h('span', { class: 'chip' + (v.status === '출석' ? ' ok' : ' mute') }, v.status || '기록'), n.attitude ? h('span', { class: 'small' }, '태도 ' + n.attitude) : null, n.homework ? h('span', { class: 'small' }, '과제 ' + n.homework) : null, v.confirmed ? null : h('span', { class: 'chip mute' }, '확정 전')),
+          n.progress ? h('div', { class: 'small' }, '진도 · ' + n.progress) : null, n.nextHw ? h('div', { class: 'small' }, '과제 · ' + n.nextHw) : null, v.memo ? h('div', { class: 'small' }, '의견 · ' + v.memo) : null, h('span', { class: 'ovarrow' }, '고치기 ›'))); }))
+      : h('p', { class: 'small' }, od > today() ? '앱 정식 사용 시작일(' + dayLabel(od) + ')부터의 수업 기록이 여기에 나옵니다.' : '아직 수업 기록이 없습니다.'));
+  return h('div', { class: 'card ovcard' }, h('h2', null, '한눈에 보기'), od ? h('p', { class: 'small' }, '진도와 수업 기록은 앱 정식 사용 시작일(' + dayLabel(od) + ')부터의 것만 보여 줍니다. 그 전 기록은 테스트 점수만 나옵니다. 줄을 누르면 그날 수업 기록을 고칠 수 있습니다.') : null, courses, tests, lessons);
 }
 /* 문제 확인용 정보: 이 학생의 스케줄 저장 내용과 계산된 회차를 글로 보여 줍니다. (이름 · 연락처는 넣지 않습니다) */
 function diagCard(st) {
@@ -408,8 +409,10 @@ function parseToc(text) {
   return out;
 }
 function tocOf(book) { if (!book) return []; var key = 't' + book; if (!CY[key]) CY[key] = parseToc(tocText(book)); return CY[key]; }
-function unitsDone(sid) { var key = 'u' + sid; if (CY[key]) return CY[key]; var o = {};
-  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
+/* 앱 정식 사용 시작일: 이 날짜 전의 기록은 테스트 점수만 보여 주고, 진도 · 태도 · 과제 · 의견 · 교재 기록은 화면과 진도율 계산에서 뺍니다. (출결과 회차 계산은 그대로) */
+function openDay() { var d = S.settings.openDate; return d === undefined || d === null ? '2027-01-04' : d; }
+function unitsDone(sid) { var key = 'u' + sid; if (CY[key]) return CY[key]; var o = {}, od = openDay();
+  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.units || v.date < od) return; Object.keys(v.note.units).forEach(function (b) { var m = o[b] || (o[b] = {}); (v.note.units[b] || []).forEach(function (k) { if (!m[k] || v.date < m[k]) m[k] = v.date; }); }); });
   CY[key] = o; return o; }
 function bookProg(sid, book) { var l = tocOf(book); if (!l.length) return null; var d = unitsDone(sid)[book] || {}; return { done: l.filter(function (x) { return d[x.k]; }).length, total: l.length }; }
 /* 과정의 진도율: 목차가 있는 교재가 있으면 자동 계산, 없으면 직접 넣은 숫자 */
@@ -444,7 +447,7 @@ function njeKey(course, book) { return (course || '') + '›' + book; }
    단원별 교재는 하루에 단원을 3줄까지 적을 수 있고(rows), 번호는 단원마다 따로 이어집니다. */
 function njeRows(r) { return (r && Array.isArray(r.rows) ? r.rows : r ? [{ unit: r.unit || '', to: r.to, ok: r.ok }] : []).filter(function (x) { return x && (+x.to || 0) > 0; }); }
 function njeStats(sid, key) { var ck = 'n' + sid + '|' + key; if (CY[ck] !== undefined) return CY[ck]; var recs = [];
-  S.sessions.forEach(function (v) { if (v.sid !== sid || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
+  var od = openDay(); S.sessions.forEach(function (v) { if (v.sid !== sid || v.date < od || !v.note || !v.note.nje || !v.note.nje[key]) return; recs.push({ date: v.date, r: v.note.nje[key] }); });
   recs.sort(function (x, y) { return x.date < y.date ? -1 : 1; });
   var prev = {}, acc = {}, order = [], sumOk = 0, sumN = 0, by = {}, last = null;
   recs.forEach(function (rc) {
@@ -1979,7 +1982,7 @@ function viewParent() {
     h('div', { class: 'meta' }, h('span', null, '회차 시작일 ' + dayLabel(plan.cycleStart))));
   var tiles = h('div', { class: 'tiles' }, h('div', { class: 'tile' }, h('span', { class: 'small' }, '이번 회차 수업'), h('b', null, c.done + ' / ' + per + '회'), c.pending ? h('span', { class: 'small' }, '확인 대기 ' + c.pending + '회') : null), h('div', { class: 'tile' }, h('span', { class: 'small' }, '지각'), h('b', null, c.late + '회')), h('div', { class: 'tile' }, h('span', { class: 'small' }, '보강 예정'), h('b', null, Math.max(0, c.pre - c.makeup) + '회')),
     h('div', { class: 'tile' }, h('span', { class: 'small' }, plan.billing === 'month' ? (+ym.slice(5)) + '월 수업료' : '이 회차 수업료'), h('b', { style: 'font-size:17px' }, tu && tu.paid ? '납부 확인' : '납부 전')));
-  var items = ss.map(function (s) { var old = s.date < since; var self = s.kind === '자습', fx = freeExtra(s), counted = s.status !== '사전결석' && !self && !fx; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
+  var items = ss.map(function (s) { var old = s.date < since || s.date < openDay(); var self = s.kind === '자습', fx = freeExtra(s), counted = s.status !== '사전결석' && !self && !fx; if (counted) n++; var att = s.status === '출석' || s.status === '지각';
     function stage(k, label) { return att && !old ? h('span', { class: 'chip' + (s[k] ? '' : ' off') }, label + (s[k] ? '' : ' 미참석')) : null; }
     var day = old ? {} : (S.days.get(s.date) || {}), nt = old ? {} : (s.note || {});
     return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, self ? '자습' : fx ? '추가 수업' : counted ? n + '회차' : markOf(s) === '휴강' ? '휴강' : markOf(s) === '기타' ? '기타' : '보강 대상'), h('b', null, dayLabel(s.date)), h('span', { class: 'small' }, s.inAt ? (s.inAt + (s.outAt ? '–' + s.outAt : ' 입실')) : ''), h('span', { class: 'chip' + (s.status === '출석' ? '' : s.status === '지각' ? ' warn' : ' mute') }, statLabel(s) + ((s.makeup || isMakeupDate(st.id, s.date)) && s.status !== '사전결석' ? ' · 보강' : '')), !self && !s.confirmed && s.status !== '사전결석' ? h('span', { class: 'chip warn' }, '확인 대기') : null),
@@ -2013,15 +2016,15 @@ function viewParent() {
   /* 자녀가 두 명 이상이면 화면 맨 위에 자녀 버튼을 계속 둡니다. */
   var kidsBar = (!admin && list.length > 1) ? h('div', { class: 'kids', role: 'group', 'aria-label': '자녀 선택' }, list.map(function (x) {
     return h('button', { type: 'button', class: 'btn', 'aria-pressed': x.id === st.id ? 'true' : 'false', onclick: function () { UI.parentId = x.id; render(true); } }, x.name); })) : null;
-  var rep = S.reports.get(st.id + '_' + ym), report = rep ? h('div', { class: 'card' }, h('h2', null, (+ym.slice(5)) + '월 종합 의견'), h('p', { class: 'pre' }, rep)) : null;
+  var rep = ym < openDay().slice(0, 7) ? null : S.reports.get(st.id + '_' + ym), report = rep ? h('div', { class: 'card' }, h('h2', null, (+ym.slice(5)) + '월 종합 의견'), h('p', { class: 'pre' }, rep)) : null;
   var myPapers = papersOf(st.id).filter(function (p) { return admin || paperAge(p) < PAPER_DAYS; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var paperNote = myPapers.length ? h('div', { class: 'card' }, h('h2', null, '채점한 시험지'), h('p', { class: 'small' }, '올린 날부터 ' + PAPER_DAYS + '일 동안 볼 수 있습니다. 그 뒤에는 점수만 남습니다.'),
     h('ul', { class: 'sess' }, myPapers.map(function (p) { var left = Math.max(0, Math.ceil(PAPER_DAYS - paperAge(p))); return h('li', null, h('div', { class: 'between' }, h('div', null, h('b', null, dayLabel(p.date)), h('div', { class: 'small' }, left ? left + '일 남음' : '기간 지남')), h('button', { type: 'button', class: 'btn sm', onclick: function () { openPaper(p); } }, '시험지 보기'))); }))) : null;
-  var pnote = h('div', { class: 'card pnote' }, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. ' + (byCycle ? '학습 데이터는 수업료 결제 기준인 이번 회차(' + plan.count + '회, ' + dayLabel(since) + ' 시작) 것만 볼 수 있고, 지난 회차 기록은 확인할 수 없습니다.' : '학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.')));
+  var pnote = h('div', { class: 'card pnote' }, openDay() > today() ? h('p', null, h('b', null, '이 앱은 ' + dayLabel(openDay()) + '부터 정식으로 사용합니다.'), ' 그 전까지는 출결과 테스트 점수만 보이고, 진도 · 과제 · 수업 내용은 정식 사용일부터 기록됩니다.') : null, h('p', { class: 'small' }, '이 앱은 궁금해하시는 학부모님께 꼭 필요한 최소한의 정보(출결 현황, 수업료 결제일, 학습 데이터)를 알려 드리기 위해 만들었습니다. ' + (byCycle ? '학습 데이터는 수업료 결제 기준인 이번 회차(' + plan.count + '회, ' + dayLabel(since) + ' 시작) 것만 볼 수 있고, 지난 회차 기록은 확인할 수 없습니다.' : '학습 데이터는 최근 1개월(' + dayLabel(since) + ' 이후) 것만 볼 수 있고, 그 이전 기록은 확인할 수 없습니다.')));
   /* 동의 전이라도 원장 · 선생님은 학부모 화면을 그대로 볼 수 있습니다. 학부모 계정에서만 동의 화면으로 막습니다. */
   if (needConsent(st) && !isStaff()) return [pushCard(), parentNotices(), kidsBar, h('div', { class: 'narrow' }, consentCard(st, admin))];
   /* 과제 · 특이사항: 최근 1개월 수업 기록에서 선생님이 적은 것만 모아 보여 줍니다. 특이사항은 적힌 것이 있을 때만 나옵니다. */
-  var recent = ss.filter(function (x) { return x.date >= since && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  var recent = ss.filter(function (x) { return x.date >= since && x.date >= openDay() && x.note; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
   var hwL = recent.filter(function (x) { return x.note.nextHw; }), spL = recent.filter(function (x) { return x.note.special; });
   var hwCard = h('div', { class: 'card' }, h('h2', null, '과제'), hwL.length ? h('ol', { class: 'sess' }, hwL.slice(0, 5).map(function (x, i) { return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, dayLabel(x.date)), i === 0 ? h('span', { class: 'chip' }, '최근') : null, x.note.homework ? h('span', { class: 'chip mute' }, '수행 ' + x.note.homework) : null), h('div', null, x.note.nextHw)); })) : h('p', { class: 'small' }, '등록된 과제가 없습니다.'));
   var spCard = spL.length ? h('div', { class: 'card' }, h('h2', null, '특이사항'), h('ol', { class: 'sess' }, spL.slice(0, 5).map(function (x) { return h('li', null, h('div', { class: 'sl' }, h('b', { class: 'no' }, dayLabel(x.date))), h('div', null, x.note.special)); }))) : null;
@@ -2039,13 +2042,14 @@ function viewSetup() {
     acc = h('input', { type: 'text', value: s.account || '', placeholder: '예: 000-00000-00000' }), accName = h('input', { type: 'text', value: s.accountName || '', placeholder: '예: ○○은행 매쓰피아수학학원' }), kpay = h('input', { type: 'text', value: s.kakaoPay || '', placeholder: 'https://qr.kakaopay.com/...' }),
     mdow = h('select', null, [h('option', { value: '' }, '정하지 않음')].concat([1, 2, 3, 4, 5, 6, 0].map(function (d) { var o = h('option', { value: d }, '매주 ' + DOW[d] + '요일'); if (s.makeupDow !== '' && s.makeupDow != null && +s.makeupDow === d) o.selected = true; return o; }))),
     mtime = h('input', { type: 'time', value: s.makeupTime || '' }),
-    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: s.inquiryOff !== true }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
+    shSolve = h('input', { type: 'checkbox', checked: !!s.showSolve }), shTest = h('input', { type: 'checkbox', checked: !!s.showTest }), shInq = h('input', { type: 'checkbox', checked: s.inquiryOff !== true }), opn = h('input', { type: 'date', value: openDay() }), attPush = h('input', { type: 'checkbox', checked: s.attendPush !== false });
   function saveSettings(patch, msg) { var d = Object.assign({}, S.settings, patch); S.settings = d; API.saveSettings(d).then(function () { toast(msg); }, fail); render(true); }
-  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, inquiryOff: !shInq.checked, attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
+  var base = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); saveSettings({ start: start.value || '18:00', grace: +grace.value || 0, account: acc.value.trim(), accountName: accName.value.trim(), kakaoPay: kpay.value.trim(), makeupDow: mdow.value === '' ? '' : +mdow.value, makeupTime: mtime.value, showSolve: shSolve.checked, showTest: shTest.checked, showInquiry: shInq.checked, inquiryOff: !shInq.checked, openDate: opn.value || '', attendPush: attPush.checked }, '기본 설정을 저장했습니다.'); } },
     h('h2', null, '기본 설정'), h('div', { class: 'row' }, field('기본 수업 시작 시각', start), field('지각 기준 (분까지는 출석)', grace)),
     h('p', { class: 'small' }, '수업료 금액은 "설정 > 수업료 표"에서 과정별로 입력하고, 학생의 스케줄에서 골라 지정합니다.'),
     h('div', { class: 'row' }, field('지정 보강 요일', mdow), field('보강 시작 시각', mtime), field('입금 은행 · 예금주', accName), field('입금 계좌번호', acc)),
     field('카카오페이 송금 링크 (선택 · 넣으면 학부모 화면에 버튼이 생깁니다)', kpay),
+    field('앱 정식 사용 시작일 (이 날짜 전의 기록은 테스트 점수만 보이고, 진도 · 수업 내용은 보이지 않습니다. 비우면 모두 보입니다)', opn),
     h('p', { class: 'small' }, '"입금 은행 · 예금주"는 은행 이름을 맨 앞에 적어 주세요(예: 하나은행 매쓰피아수학학원). 토스 송금 버튼이 이 은행 이름과 계좌번호로 만들어집니다.'),
     h('p', { class: 'small' }, '지정 보강 요일을 정해 두면, 수업 달력에서 날짜를 눌렀을 때 "지정 보강일로" 버튼 한 번으로 보강일이 정해집니다.'),
     h('div', { class: 'lab' }, '등원 · 하원 앱 알림'),

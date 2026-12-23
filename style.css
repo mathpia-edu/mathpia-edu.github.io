@@ -560,3 +560,9 @@ input[type=file]{min-height:46px;padding:9px 12px;border:1.5px dashed var(--line
 .ovtests li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 0;border-bottom:1px dashed #e3e7f0}
 .ovtests li:last-child{border-bottom:0}.ovtn{flex:1 1 120px}
 .ovrec li{padding:8px 0;border-bottom:1px dashed #e3e7f0}.ovrec li:last-child{border-bottom:0}
+
+.ovgo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;width:100%;padding:4px 6px;margin:-4px -6px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:10px}
+.ovgo.col{display:block}
+.ovgo:hover,.ovgo:focus-visible{background:#eef2ff}
+.ovarrow{margin-left:auto;font-size:12.5px;color:#4a5bd0;font-weight:700;white-space:nowrap}
+.ovgo.col .ovarrow{display:block;text-align:right;margin-top:2px}
