@@ -848,7 +848,8 @@ function viewPending() {
   var who = String((ME && ME.name) || '').replace(/ ?학부모$/, '');
   return [h('div', { class: 'narrow' }, h('div', { class: 'card waitcard' },
     h('div', { class: 'waithero' }, h('div', { class: 'waitring' }, h('span', null, '⏳')), h('h2', null, teacher ? '승인을 기다리고 있습니다' : '등록 대기 중입니다'),
-      h('p', null, teacher ? '원장님이 확인한 뒤 승인하면 담당 반의 수업 기록을 쓸 수 있습니다.' : '승인되는 대로 화면을 보실 수 있습니다.')),
+      h('p', null, teacher ? '원장님이 확인한 뒤 승인하면 담당 반의 수업 기록을 쓸 수 있습니다.' : '승인되는 대로 화면을 보실 수 있습니다.'),
+      !teacher && openDay() > today() ? h('p', { class: 'waitopen' }, '정식 오픈 ' + (+openDay().slice(5, 7)) + '월 ' + (+openDay().slice(8, 10)) + '일(' + '일월화수목금토'.charAt(new Date(openDay() + 'T00:00:00').getDay()) + ')') : null),
     h('div', { class: 'waitbody' },
       h('p', null, (who ? who + '님, ' : '') + (teacher ? '가입 신청이 잘 접수되었습니다.' : (/enroll/.test((ME && ME.terms_version) || '') ? '등록 동의와 가입 신청이 잘 접수되었습니다.' : '가입 신청이 잘 접수되었습니다.') + ' 원장님이 확인하고 자녀와 연결해 드리면 바로 이용하실 수 있습니다.')),
       teacher ? null : (/enroll/.test((ME && ME.terms_version) || '') ? h('ol', { class: 'wsteps' }, step(1, '등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서)', 'done'), step(2, '가입 신청', 'done'), step(3, '원장님 확인 · 승인', 'now'), step(4, '출결 · 수업료 결제일 · 학습 데이터 열람', 'todo')) : h('ol', { class: 'wsteps' }, step(1, '가입 신청', 'done'), step(2, '원장님 확인 · 승인', 'now'), step(3, '등록 동의 (수업료 반환 기준표 · 개인정보 활용 동의서)', 'todo'), step(4, '출결 · 수업료 결제일 · 학습 데이터 열람', 'todo'))),
@@ -863,7 +864,7 @@ function hubBtn(title, sub, badge, onclick) {
   return h('button', { type: 'button', class: 'hubbtn', onclick: onclick }, h('span', { class: 'hb-t' }, title, badge ? h('span', { class: 'badge' }, badge) : null), sub ? h('span', { class: 'hb-s' }, sub) : null); }
 function backBar(label, onclick, title) { return h('div', { class: 'pagebar' }, h('button', { type: 'button', class: 'btn sm', onclick: onclick }, '← ' + label), h('h2', null, title)); }
 function emptyStudents() { if (isTeacher()) return h('div', { class: 'card' }, h('h2', null, '담당 학생이 없습니다'), h('p', null, '원장님이 반이나 학생에 담당 선생님을 지정하면 여기에 보입니다.'));
-  return h('div', { class: 'card' }, h('h2', null, '등록된 학생이 없습니다'), h('p', null, '먼저 학생을 등록해 주세요. 출결번호는 학생 휴대폰 끝 4자리가 기본입니다.'), h('div', null, h('a', { class: 'btn pri', href: '#students' }, '학생 등록하러 가기'))); }
+  return h('div', { class: 'card' }, h('h2', null, '등록된 학생이 없습니다'), h('p', null, '먼저 학생을 등록해 주세요. 출결번호는 휴대폰 끝 4자리가 기본입니다.'), h('div', null, h('a', { class: 'btn pri', href: '#students' }, '학생 등록하러 가기'))); }
 function viewHome() {
   var list = studentList(), d = today(), todayN = 0, doneN = 0, waitN = 0;
   list.forEach(function (st) { var pl = planFor(st.id, cycleYmOf(st.id, d)); if ((onDay(pl, d) && !movedTo(st.id, d)) || isMakeupDate(st.id, d)) todayN++; var se = getSess(d, st.id); if (se && se.status) { doneN++; if (!se.confirmed) waitN++; } });
@@ -882,7 +883,7 @@ function viewHome() {
     hubBtn('수업료', due ? '결제 안내 중 ' + due + '명' : '납부 확인', due, function () { go('fees'); }),
     hubBtn('교재', '학생별 교재 · 교재 목록 · 목차를 한곳에서', 0, function () { go('setup', { setSec: 'books', tocBook: '', bkSid: '', bkHome: true }); }),
     hubBtn('공지', S.notices.length ? '최근: ' + S.notices[0].title : '학부모에게 알릴 글 쓰기', 0, function () { go('notices', { noticeEdit: '' }); }),
-    hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (inqOn() ? ' · 새 마음전하기 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
+    hubBtn('신청함', '가입 승인 대기 ' + pend + ' · 새 상담 ' + cons + (inqOn() ? ' · 새 마음 나누기 ' + openInq() : ''), pend + cons + openInq(), function () { go('inbox', { inboxTab: pend ? 'members' : cons ? 'consults' : openInq() ? 'inq' : 'members' }); }),
     hubBtn('설정', '기본 설정, 수업료 표, 반, 학부모 화면, 출결 패드', 0, function () { go('setup', { setSec: '' }); }))];
 }
 
@@ -1136,13 +1137,15 @@ function studentForm(ed) {
     sp = h('input', { type: 'tel', inputmode: 'numeric', value: v.sPhone ? fmtPhone(v.sPhone) : '', placeholder: '01012345678' }),
     gp = h('input', { type: 'tel', inputmode: 'numeric', value: v.gPhone ? fmtPhone(v.gPhone) : '', placeholder: '01012345678' }),
     rel = h('select', null, [['모', '어머니'], ['부', '아버지']].map(function (r) { var o = h('option', { value: r[0] }, r[1]); if ((v.gRel || '모') === r[0]) o.selected = true; return o; })),
-    code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.code || '', placeholder: '비우면 학생 번호 끝 4자리' }),
+    code = h('input', { type: 'text', inputmode: 'numeric', maxlength: '4', value: v.code || '', placeholder: '비우면 휴대폰 끝 4자리' }),
+    swap = h('input', { type: 'checkbox' }),
     tsel = teacherSelect(v.teacher || ''),
     klass = h('select', null, [h('option', { value: '' }, '반 없음 (개인 스케줄)')].concat((S.settings.classes || []).map(function (c) { var o = h('option', { value: c.id }, c.name); if (v.klass === c.id) o.selected = true; return o; })));
   function submit(e) { e.preventDefault(); if (UI.busy) return;
-    var nm = name.value.trim(), spd = API.digits(sp.value), gpd = API.digits(gp.value), c = code.value.trim() || (spd.length >= 4 ? spd.slice(-4) : ''), er = '';
+    var nm = name.value.trim(), spd = API.digits(sp.value), gpd = API.digits(gp.value), c = code.value.trim() || (spd.length >= 4 ? spd.slice(-4) : (gpd.length >= 4 ? gpd.slice(-4) : '')), er = '';
+    if (ed && swap.checked) { if (spd.length >= 4) c = spd.slice(-4); else { UI.formErr = '학생 휴대폰 번호를 먼저 입력해 주세요.'; render(true); return; } }
     if (!nm) er = '이름을 입력해 주세요.';
-    else if (!/^\d{4}$/.test(c)) er = '출결번호 4자리를 입력해 주세요. 학생 휴대폰 번호를 넣으면 끝 4자리가 기본으로 들어갑니다.';
+    else if (!/^\d{4}$/.test(c)) er = '출결번호 4자리를 입력해 주세요. 휴대폰 번호를 넣으면 끝 4자리가 기본으로 들어갑니다.';
     else if (codeUsed(c, editId)) er = '출결번호 ' + c + ' 은(는) 다른 학생이 쓰고 있습니다. 출결번호 칸에 다른 4자리를 직접 지정해 주세요.';
     if (er) { UI.formErr = er; render(true); return; }
     var data = { name: nm, school: school.value.trim(), sPhone: spd, gPhone: gpd, gRel: rel.value, klass: klass.value, teacher: tsel.value, code: c, codeSrc: spd.slice(-4) === c ? '학생 휴대폰' : '직접 지정', consentReq: creq.checked };
@@ -1158,9 +1161,10 @@ function studentForm(ed) {
     field('이름', name), field('학교', school), field('학생 휴대폰 번호', sp),
     h('div', { class: 'row' }, field('대표 휴대폰 번호', gp), field('대표 번호 주인', rel)),
     h('div', { class: 'row' }, field('출결번호 4자리', code), field('반', klass)),
+    ed ? h('label', { class: 'chk' }, swap, '출결번호를 학생 휴대폰 끝 4자리로 바꾸기 (체크하고 저장)') : null,
     h('label', { class: 'chk' }, creq, '등록 동의 받기 (학부모가 앱에서 수업료 반환 기준표 · 개인정보 활용 동의서에 동의해야 등록 완료)'),
     teachers().length ? field('담당 선생님 (반이 없는 학생용 · 반 학생은 반의 담당을 따릅니다)', tsel) : null,
-    h('p', { class: 'small' }, '출결번호는 학생 휴대폰 끝 4자리가 기본입니다. 다른 학생과 겹치면 직접 지정해 주세요. 반을 고르면 반의 수업 요일·시각을 따릅니다.'),
+    h('p', { class: 'small' }, '출결번호는 학생 휴대폰 끝 4자리가 기본이고, 학생 번호가 없으면 대표(어머니) 휴대폰 끝 4자리로 정해집니다. 나중에 학생 번호를 넣고 위 칸에 체크하면 학생 번호 끝 4자리로 바뀝니다. 다른 학생과 겹치면 직접 지정해 주세요. 반을 고르면 반의 수업 요일·시각을 따릅니다.'),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'btn pri' }, ed ? '저장' : '학생 등록'), !ed ? h('button', { type: 'button', class: 'btn', onclick: function () { UI.addStudent = false; UI.formErr = ''; render(true); } }, '취소') : null));
 }
 function leftView() {
@@ -1402,8 +1406,8 @@ function parentNotices() {
         open ? h('p', { class: 'pre' }, n.body || '(내용 없음)') : null); })),
     S.notices.length > 3 ? h('button', { type: 'button', class: 'btn sm', onclick: function () { UI.noticeAll = !UI.noticeAll; render(true); } }, UI.noticeAll ? '접기' : '지난 공지 ' + (S.notices.length - 3) + '건 더 보기') : null);
 }
-/* ---------- 마음전하기 (예전 이름: 1:1 문의 · 설정에서 켰을 때만 학부모 화면에 보입니다) ---------- */
-/* 마음전하기는 기본으로 켜져 있습니다. (예전 'showInquiry' 값은 쓰지 않고, 원장님이 직접 끈 경우에만 inquiryOff 로 숨깁니다) */
+/* ---------- 마음 나누기 (예전 이름: 1:1 문의 · 설정에서 켰을 때만 학부모 화면에 보입니다) ---------- */
+/* 마음 나누기는 기본으로 켜져 있습니다. (예전 'showInquiry' 값은 쓰지 않고, 원장님이 직접 끈 경우에만 inquiryOff 로 숨깁니다) */
 function inqOn() { return S.settings.inquiryOff !== true; }
 function inqAsc(l) { return l.slice().sort(function (a, b) { return String(a.created_at) < String(b.created_at) ? -1 : 1; }); }
 /* 대화 말풍선: mine 이 'parent' 이면 학부모 글이 오른쪽, 'admin' 이면 원장님 글이 오른쪽 */
@@ -1412,21 +1416,21 @@ function chatBubbles(list, mine) { var out = [];
     if (q.body) out.push(h('div', { class: 'bub ' + (mine === 'parent' ? 'me' : 'you') }, h('p', { class: 'pre' }, q.body), h('span', { class: 'small' }, (mine === 'parent' ? '' : '학부모 · ') + dayLabel(dateOf(q.created_at)))));
     if (q.reply) out.push(h('div', { class: 'bub ' + (mine === 'admin' ? 'me' : 'you') }, h('p', { class: 'pre' }, q.reply), h('span', { class: 'small' }, (mine === 'admin' ? '' : '원장님 · ') + dayLabel(dateOf(q.replied_at || q.created_at))))); });
   return out; }
-function inqJump() { /* 학부모 화면 위쪽의 '마음전하기' 버튼: 누르면 아래 대화 칸으로 내려갑니다 */
+function inqJump() { /* 학부모 화면 위쪽의 '마음 나누기' 버튼: 누르면 아래 대화 칸으로 내려갑니다 */
   if (!inqOn()) return null;
   var last = inqAsc(S.inquiries.slice(0, 40)).slice(-1)[0], fresh = !isStaff() && last && last.reply;
   return h('button', { type: 'button', class: 'btn inqjump', onclick: function () { var el = document.getElementById('inq-card'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); var ta = el.querySelector('textarea'); if (ta) setTimeout(function () { ta.focus({ preventScroll: true }); }, 400); } } },
-    h('span', null, '💬 마음전하기'), h('span', { class: 'small' }, fresh ? '원장님 답장이 있습니다 ›' : '원장님께 메시지 보내기 ›'));
+    h('span', null, '💬 마음 나누기'), h('span', { class: 'small' }, fresh ? '원장님 답장이 있습니다 ›' : '원장님께 메시지 보내기 ›'));
 }
 function parentInquiry(st) {
   if (!inqOn()) return null;
   if (isStaff()) { /* 원장님 · 선생님 미리보기: 이 학생 학부모와 주고받은 내용만 보여 줍니다 */
     var pv = chatBubbles(S.inquiries.filter(function (q) { return st && q.student_id === st.id; }).slice(0, 40), 'parent');
-    return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음전하기'), h('p', { class: 'small' }, '학부모 화면에는 이 자리에 메시지를 적어 보내는 칸이 나옵니다. (미리보기)'),
+    return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음 나누기'), h('p', { class: 'small' }, '학부모 화면에는 이 자리에 메시지를 적어 보내는 칸이 나옵니다. (미리보기)'),
       pv.length ? h('div', { class: 'chat' }, pv) : h('p', { class: 'small' }, '아직 주고받은 메시지가 없습니다.'),
       isAdmin() ? h('button', { type: 'button', class: 'btn', onclick: function () { go('inbox', { inboxTab: 'inq' }); } }, '신청함에서 답하기 · 먼저 보내기') : null); }
   var body = h('textarea', { rows: '2', maxlength: '500', placeholder: '원장님께 전할 말을 적어 주세요.' }), bubs = chatBubbles(S.inquiries.slice(0, 40), 'parent');
-  return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음전하기'), h('p', { class: 'small' }, '원장님과 간단한 메시지를 주고받는 곳입니다.'),
+  return h('div', { class: 'card', id: 'inq-card' }, h('h2', null, '마음 나누기'), h('p', { class: 'small' }, '원장님과 간단한 메시지를 주고받는 곳입니다.'),
     bubs.length ? h('div', { class: 'chat' }, bubs) : h('p', { class: 'small' }, '아직 주고받은 메시지가 없습니다.'),
     h('form', { class: 'chatform', onsubmit: function (e) { e.preventDefault(); var t = body.value.trim(); if (!t || UI.busy) return; UI.busy = true;
         API.inquirySubmit({ student_id: st ? st.id : null, body: t }).then(function () { return API.inquiries(); }).then(function (l) { S.inquiries = l; UI.busy = false; toast('메시지를 보냈습니다.'); render(true); }, function (x) { UI.busy = false; fail(x); }); } },
@@ -1443,7 +1447,7 @@ function viewInquiries() {
   var starter = h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); var t = ntxt.value.trim(); if (!psel.value) { toast('학부모를 골라 주세요.'); return; } if (!t || UI.busy) return; UI.busy = true;
       adminSend(psel.value, null, t, null).then(function () { UI.busy = false; toast('메시지를 보냈습니다.'); render(true); }, sendErr); } },
     h('h2', null, '학부모에게 먼저 메시지 보내기'), h('div', { class: 'row' }, field('받는 분', psel)), h('div', { class: 'chatform' }, ntxt, h('button', { type: 'submit', class: 'btn pri' }, '보내기')),
-    h('p', { class: 'small' }, inqOn() ? '학부모 화면의 "마음전하기"에 대화로 나타납니다.' : '지금은 학부모 화면에 마음전하기가 숨겨져 있습니다. "설정 > 기본 설정"에서 켤 수 있습니다.'));
+    h('p', { class: 'small' }, inqOn() ? '학부모 화면의 "마음 나누기"에 대화로 나타납니다.' : '지금은 학부모 화면에 마음 나누기가 숨겨져 있습니다. "설정 > 기본 설정"에서 켤 수 있습니다.'));
   var th = inqThreads();
   if (!th.length) return [starter, h('div', { class: 'card' }, h('h2', null, '주고받은 메시지가 없습니다'), h('p', { class: 'small' }, '학부모가 보낸 글이 여기에 대화로 보입니다.'))];
   return [starter].concat(th.map(function (t) { var m = S.members.filter(function (x) { return x.id === t.mid; })[0], st = S.students.get(t.last.student_id), rep = h('textarea', { rows: '2', maxlength: '500', placeholder: '답글' });
@@ -1596,7 +1600,7 @@ function viewInbox() {
   var pend = S.members.filter(function (m) { return m.status === 'pending'; }).length, cons = S.consults.filter(function (c) { return !c.done; }).length, tab = UI.inboxTab === 'consults' ? 'consults' : 'members';
   function t(k, label, n) { return h('button', { type: 'button', class: 'btn', 'aria-pressed': tab === k ? 'true' : 'false', onclick: function () { UI.inboxTab = k; UI.delId = ''; render(true); } }, label + (n ? ' ' + n : '')); }
   var inqTab = true; if (UI.inboxTab === 'inq') tab = 'inq';
-  return [h('div', { class: 'kids', role: 'group', 'aria-label': '신청 종류' }, t('members', '가입 승인', pend), t('consults', '상담 신청', cons), inqTab ? t('inq', '마음전하기', openInq()) : null)].concat(tab === 'members' ? viewMembers() : tab === 'inq' ? viewInquiries() : viewConsults());
+  return [h('div', { class: 'kids', role: 'group', 'aria-label': '신청 종류' }, t('members', '가입 승인', pend), t('consults', '상담 신청', cons), inqTab ? t('inq', '마음 나누기', openInq()) : null)].concat(tab === 'members' ? viewMembers() : tab === 'inq' ? viewInquiries() : viewConsults());
 }
 
 /* ---------- 수업 달력 (원장님: 날짜를 눌러 보강 지정 / 학부모: 보기 전용) ---------- */
@@ -2059,7 +2063,7 @@ function viewSetup() {
     h('div', { class: 'lab' }, '학부모 화면에 보여 줄 수업 단계'),
     h('div', { class: 'seg' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, disabled: true }), '수업 2시간 (항상 표시)'), h('label', { class: 'chk' }, shSolve, '문제풀이 60분'), h('label', { class: 'chk' }, shTest, '테스트 40분+')),
     h('p', { class: 'small' }, '체크한 단계만 학부모 화면에 참여 여부와 시간이 표시됩니다.'),
-    h('div', { class: 'lab' }, '마음전하기'), h('label', { class: 'chk' }, shInq, '학부모 화면에 마음전하기 보이기 (기본으로 켜져 있습니다)'),
+    h('div', { class: 'lab' }, '마음 나누기'), h('label', { class: 'chk' }, shInq, '학부모 화면에 마음 나누기 보이기 (기본으로 켜져 있습니다)'),
     h('div', null, h('button', { type: 'submit', class: 'btn pri' }, '기본 설정 저장')));
 
   /* 반 설정 */
