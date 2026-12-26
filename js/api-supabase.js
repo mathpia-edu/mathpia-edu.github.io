@@ -79,7 +79,7 @@
       ]);
       const full = must(ss).map(seIn), have = new Set(full.map((x) => x.sid + '_' + x.date));
       (lt || []).forEach((r) => { if (have.has(r.student_id + '_' + r.date)) return;
-        full.push({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: null, solve: null, test: null, makeup: !!r.makeup, score: null, reason: '', memo: '', makeupDate: r.makeup_date || '', kind: r.kind || '', note: Object.assign({}, r.mark ? { mark: r.mark } : {}, r.mk_time ? { mkTime: r.mk_time } : {}, r.units ? { units: r.units } : {}), confirmed: !!r.confirmed, confirmedAt: '', light: true }); });
+        full.push({ sid: r.student_id, date: r.date, status: r.status || '', inAt: r.in_at || '', outAt: r.out_at || '', lateMin: r.late_min || 0, lesson: null, solve: null, test: null, makeup: !!r.makeup, score: null, reason: '', memo: '', makeupDate: r.makeup_date || '', kind: r.kind || '', note: Object.assign({}, r.mark ? { mark: r.mark } : {}, r.mk_time ? { mkTime: r.mk_time } : {}, r.units ? { units: r.units } : {}, r.nje ? { nje: r.nje } : {}), confirmed: !!r.confirmed, confirmedAt: '', light: true }); });
       return { sessions: full, days: must(ds).map((r) => ({ date: r.date, unit: r.unit || '', testName: r.test_name || '', testRange: r.test_range || '', hw: r.hw || '' })) };
     },
     async tuition() { return must(await sb.from('tuition').select('*')).map((r) => ({ sid: r.student_id, ym: r.ym, paid: !!r.paid, at: r.paid_at || '' })); },
